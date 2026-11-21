@@ -1,6 +1,6 @@
 # 计划与路线图文档
 
-> **现行快照**：[`../STATUS.md`](../STATUS.md)（`v4.14.0`）。本目录只放**仍有效**的计划。已落地的 v4.2–v4.4 交接在 [`../archive/`](../archive/README.md)。  
+> **现行快照**：[`../STATUS.md`](../STATUS.md)（`v4.15.0`）。本目录只放**仍有效**的计划。已落地的 v4.2–v4.4 交接在 [`../archive/`](../archive/README.md)。  
 > **SSOT**：`docs/`。原 `.cursor/plans/*.md` 仅保留指向此处的短链索引。
 
 | 文档 | 说明 | 状态（摘要） |

@@ -2,7 +2,7 @@
 
 可发布的量化**研究与纸面决策**平台：统一 Vendor、选股/PIT、工作台 API、投研 Agent 槽位、纸面执行安全模型，收敛在单一产品仓。
 
-> 当前版本见 [`VERSION`](VERSION)（`v4.14.0`）。现行快照 [`docs/STATUS.md`](docs/STATUS.md)；文档索引 [`docs/README.md`](docs/README.md)；历史里程碑 [`docs/ROADMAP.md`](docs/ROADMAP.md)；仍有效的计划 [`docs/plans/`](docs/plans/)；发版 [`docs/release-checklist.md`](docs/release-checklist.md)；上游归档 [`docs/upstream-archive.md`](docs/upstream-archive.md)。
+> 当前版本见 [`VERSION`](VERSION)（`v4.15.0`）。现行快照 [`docs/STATUS.md`](docs/STATUS.md)；文档索引 [`docs/README.md`](docs/README.md)；历史里程碑 [`docs/ROADMAP.md`](docs/ROADMAP.md)；仍有效的计划 [`docs/plans/`](docs/plans/)；发版 [`docs/release-checklist.md`](docs/release-checklist.md)；上游归档 [`docs/upstream-archive.md`](docs/upstream-archive.md)。
 
 ## v1.0 交付面
 

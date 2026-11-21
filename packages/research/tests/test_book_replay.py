@@ -115,6 +115,53 @@ def test_replay_params_defaults_are_the_baseline():
     assert p.exit_policy == rules.ExitPolicy()
     assert p.cooldown_policy.cooldown_days == 0
     assert p.regime is None
+    assert p.fill_lag_days == 0
+
+
+def test_fill_lag_one_buys_the_next_close_and_cannot_recycle_sale_cash():
+    """A decision at close T fills at the next close; sale cash is not same-day spendable."""
+    bars = _make_bars({"600519.SH": [10.0, 11.0, 12.0, 9.0]})
+    seen: list[str] = []
+
+    def provider(ctx):
+        seen.append(ctx.day)
+        # Cash visible to the signal is the cash *before* today's fills, so a sale
+        # decided yesterday has not funded this signal.
+        if ctx.day == "2023-01-02":
+            return [{"code": "600519.SH", "close": 10.0, "pct_chg": 0.0}]
+        if ctx.day == "2023-01-04":
+            assert ctx.cash < 50000.0  # the buy filled yesterday; its cash is gone
+            return []
+        return []
+
+    out = replay_book(
+        backtest.prepare_book_frame(bars, pct_scale="verbatim"),
+        entry_provider=provider,
+        params=ReplayParams(
+            max_positions=1,
+            max_picks_per_day=1,
+            exit_policy=rules.ExitPolicy(stop_loss=100.0, min_hold=99, max_hold_days=99),
+            cost_model=backtest.CostModel.zero(),
+            fill_lag_days=1,
+        ),
+    )
+    assert seen[0] == "2023-01-02"
+    assert out["trades"] == []  # never sold
+    assert len(out["open_positions"]) == 1
+    held = out["open_positions"][0]
+    assert held["entry_price"] == 11.0  # next close, not the 10.0 signal close
+    assert held["shares"] == 4500  # 50000 / 11, lot 100 — sized on the fill, not on 10
+
+
+def test_fill_lag_rejects_anything_but_zero_or_one():
+    bars = _make_bars({"600519.SH": [10.0, 11.0]})
+    frame = backtest.prepare_book_frame(bars, pct_scale="verbatim")
+    try:
+        replay_book(frame, entry_provider=lambda ctx: [], params=ReplayParams(fill_lag_days=2))
+    except ValueError as exc:
+        assert "fill_lag_days" in str(exc)
+    else:
+        raise AssertionError("expected ValueError")
 
 
 def test_replay_book_empty_frame_is_neutral():

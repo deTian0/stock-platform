@@ -4,8 +4,19 @@
 
 ## [Unreleased]
 
+### Added
+
+- **自动模拟账（ADR [`0099`](docs/architecture/0099-paper-auto-ledger.md)）**：`stock-platform-paper-auto` 只买生产榜 ②A，经 `rules.evaluate_exit` 卖出（与 ③B 同一函数），费用走 `CostModel`，下一交易日收盘成交，落 `local/paper_auto/`。同时记两臂：现行出场与 `trail_tp`（只观察，不改出厂默认）。挂在 18:30 回补成功之后，失败不影响回补。不写 `local/holdings.json` 与 `local/paper_cabin/`。
+
 ### Changed
 
+- **涨跌停契约与回测基线改口**：`docs/contracts/trading-rules.md` §7 不再写「涨跌停几乎不触发、刻意不改」。现行 `compute_features` 默认已收成百分点，2020-01-02 至 2026-09-08 重跑为总收益 **+95.19%**、回撤 **−17.30%**、夏普 **0.779**；`+90.24% / −17.14%` 标明是旧口径。回撤并列「当日收盘 −17.30%」与「下一交易日收盘 −23.28%」（总收益 +92.45%）。回测默认成交仍是当日收盘。
+- **③B 拒绝过期持仓**：`local/holdings.json` 的日期落后简报基准日超过一个交易日时，只写明「账过期」，不给买卖数量；榜单正文也不再把该行渲染成卖出动作。文件缺失仍是空榜。
+- **自动模拟账补均线预热**：开账日前多读 60 个交易日，使第一天的 `ma60` 有效、趋势破位可触发。重放窗口仍从第一份生产榜当天起，持有天数不计预热。
+
+### Changed
+
+- **文档对齐 `v4.15.0`**：根 / 各包 README 与 `docs/plans` 入口版本从 `4.14.0` 改为 `4.15.0`；`STATUS` 补 2026-11-20 现行自检（1654 passed, 5 skipped），并把 11-07 的 1642/11 标成当时记录。
 - **文档对齐 `v4.14.0`**：根 / 各包 README 版本与同花顺口径（真实模拟盘已放弃，日用 paper-cabin；ths mock 仅端口）；补 workbuddy / midday / paper / aux / trail_tp / shadow 短链；`docs/plans` 回填 S3「未证明选股 alpha」；`scheduler` digest CLI 与 midday 节对齐为 `pre|post|midday`。
 
 ### Added

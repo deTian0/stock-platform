@@ -44,7 +44,8 @@ stock-platform-debate --engine deterministic --symbol 600519 --asof 2026-10-07 -
 
 | 命令 | 用途 | 读 local/.env |
 |------|------|---------------|
-| `stock-platform-paper` | **本仓模拟舱**：`buy`/`open` / `sell`/`close` / `positions` / `account` / `fills` + `status` / `draft` / `execute` / `demo`；落 `local/paper_cabin/state.json`；**无 live 开关** | 否（`--db` 可读 market.db 收盘） |
+| `stock-platform-paper` | **本仓模拟舱**（手工）：`buy`/`open` / `sell`/`close` / `positions` / `account` / `fills` + `status` / `draft` / `execute` / `demo`；落 `local/paper_cabin/state.json`；**无 live 开关** | 否（`--db` 可读 market.db 收盘） |
+| `stock-platform-paper-auto` | **自动模拟账**（ADR [`0099`](../architecture/0099-paper-auto-ledger.md)）：只买生产榜 ②A，下一交易日收盘成交，记现行出场与 `trail_tp` 两臂；落 `local/paper_auto/`；不写 `holdings.json` 与手工模拟舱 | 是（`--briefs-dir` 读简报，`--db` 读 market.db） |
 
 例：
 

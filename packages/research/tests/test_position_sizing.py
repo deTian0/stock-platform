@@ -14,6 +14,7 @@ import pytest
 from stock_platform_research.position_sizing import (
     DEFAULT_CAP_WEIGHT,
     DEFAULT_LOT,
+    holdings_book_stale,
     plan_orders,
 )
 
@@ -153,6 +154,42 @@ def test_sell_orders_carry_fee_and_net_amount():
     )
     assert plan["costModel"]["commissionRate"] == pytest.approx(0.0000854)
     assert plan["costModel"]["etfStampExempt"] is True
+
+
+def test_book_one_session_behind_still_sizes():
+    # 2026-11-07 周五 → 2026-11-09 周一是一个交易日，账仍可用。
+    assert holdings_book_stale("2026-11-06", "2026-11-09") is False
+    book = [_row("000533", 900, 8.67, entry=10.21, avail=900)]
+    book[0]["holdings_asof"] = "2026-11-06"
+    review = _review({"code": "000533", "action": "exit", "reason": "stop_loss(-15.1%)"})
+    order = plan_orders(book, review, asof="2026-11-09")["orders"][0]
+    assert order["qty"] == 900
+    assert order["stale"] is False
+
+
+def test_book_more_than_one_session_behind_gives_no_shares():
+    # 2026-11-09 的错单：账停在上上个交易日，仍报出可执行股数。
+    assert holdings_book_stale("2026-11-05", "2026-11-09") is True
+    book = [_row("000533", 900, 8.67, entry=10.21, avail=900)]
+    book[0]["holdings_asof"] = "2026-11-05"
+    review = _review({"code": "000533", "action": "exit", "reason": "stop_loss(-15.1%)"})
+    plan = plan_orders(book, review, asof="2026-11-09")
+    order = plan["orders"][0]
+    assert order["qty"] == 0
+    assert order["amount"] == 0
+    assert order["action"] == "stale"
+    assert order["reason"] == "账过期"
+    assert plan["stale"] is True
+    assert plan["counts"]["sell"] == 0
+
+
+def test_book_without_a_date_is_not_called_stale():
+    # 缺日期不是「过期」：文件缺失走的是空榜，这里保持原行为。
+    book = [_row("000533", 900, 8.67, entry=10.21, avail=900)]
+    review = _review({"code": "000533", "action": "exit", "reason": "stop_loss(-15.1%)"})
+    order = plan_orders(book, review, asof="2026-11-09")["orders"][0]
+    assert order["qty"] == 900
+    assert order["stale"] is False
 
 
 def test_zero_qty_orders_have_no_fee():

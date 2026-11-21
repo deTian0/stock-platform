@@ -178,6 +178,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="force commission / stamp / slippage to 0 (cost-isolation run)",
     )
+    p.add_argument(
+        "--fill-lag",
+        type=int,
+        choices=(0, 1),
+        default=0,
+        help="0 = fill at the signal close (default); 1 = next session's close",
+    )
     p.add_argument("--json", action="store_true", help="emit the full result as JSON")
     return p
 
@@ -231,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
         universe=args.universe,
         start=args.start,
         end=args.end,
+        fill_lag_days=args.fill_lag,
     )
     if not res.get("ok"):
         print(f"[fail] {res.get('reason')}", file=sys.stderr)

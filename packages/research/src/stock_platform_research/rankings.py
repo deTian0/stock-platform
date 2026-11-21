@@ -421,7 +421,7 @@ def build_rankings(
         # 回测路径不受影响。
         from .position_sizing import plan_orders  # local: keep module import-light
 
-        sizing = plan_orders(book, review)
+        sizing = plan_orders(book, review, asof=asof)
         position_sizing = sizing
         size_by_key = {o["code"]: o for o in sizing.get("orders") or []}
 
@@ -488,7 +488,11 @@ def build_rankings(
             action_items.append(entry)
             listed.add(k)
 
-        if not action_items:
+        if sizing.get("stale"):
+            notes.append(
+                "账过期：持仓日期落后简报基准日超过一个交易日，不给出买卖数量"
+            )
+        elif not action_items:
             notes.append(
                 "持仓无需减仓：B5 规则（退出/冷静期/偏差）未对当日持仓触发 exit/trim"
             )
@@ -562,9 +566,22 @@ def format_rankings_markdown(rankings: Mapping[str, Any]) -> str:
     for key in BOARD_KEYS:
         lines.append(f"| {key} | {counts.get(BOARD_SLUGS[key], 0)} |")
     lines.append("")
+    sizing = rankings.get("positionSizing") or {}
     for key in BOARD_KEYS:
         board = (rankings.get("boards") or {}).get(BOARD_SLUGS[key]) or {}
         items = board.get("items") or []
+        if key == ACTIONS_KEY and sizing.get("stale"):
+            # ADR 0099: the rule may still say exit, but an old book must not
+            # be rendered as an order. Share counts are already zero.
+            lines.append(f"## {key}（账过期）")
+            lines.append("")
+            lines.append(
+                f"**账过期**：持仓账日期 {sizing.get('bookAsof') or '-'} "
+                f"落后简报基准日 {sizing.get('reportAsof') or '-'} 超过一个交易日，"
+                "不给出买卖数量。请先更新 `local/holdings.json`。"
+            )
+            lines.append("")
+            continue
         show_review = key == ACTIONS_KEY and not items and bool(review_rows)
         header_count = f"0 需操作 / {len(review_rows)} 已复核" if show_review else len(items)
         lines.append(f"## {key}（{header_count}）")

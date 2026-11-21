@@ -771,6 +771,27 @@ def test_html_has_a_single_h1(env):
     assert html.count("</h1>") == 1
 
 
+def test_stale_book_says_so_and_names_no_share_count():
+    from stock_platform_research.daily_digest import _rankings_section
+
+    payload = {
+        "rankings": {
+            "boards": {
+                "actions": {
+                    "items": [
+                        {"symbol": "000533", "action": "exit", "suggestQty": 900, "reason": "账过期"}
+                    ]
+                }
+            },
+            "positionSizing": {"stale": True, "bookAsof": "2026-11-05", "reportAsof": "2026-11-09"},
+        }
+    }
+    text = "\n".join(_rankings_section(payload))
+    assert "账过期" in text
+    assert "900 股" not in text
+    assert "2026-11-05" in text
+
+
 def test_action_detail_uses_sellable_counts_and_skips_t1_for_etf():
     from stock_platform_research.daily_digest import _rankings_section
 

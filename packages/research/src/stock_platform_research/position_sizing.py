@@ -61,6 +61,37 @@ def _ceil_lot(qty: float, lot: int) -> int:
     return int(math.ceil(qty / lot) * lot)
 
 
+_STALE_REASON = "账过期"
+
+
+def holdings_book_stale(book_asof: str | None, report_asof: str | None) -> bool:
+    """True when the hand book is more than one trading session behind the report.
+
+    A book dated the previous session is the normal case: the operator updates
+    it after the close. Two or more sessions behind is the 2026-11-09 failure,
+    where an old book produced share counts nobody still held. A missing date
+    on either side is **not** stale — the file-missing path is already an empty
+    board, and a book without a date keeps its previous behaviour.
+    """
+    book = str(book_asof or "").strip()[:10]
+    report = str(report_asof or "").strip()[:10]
+    if not book or not report or book >= report:
+        return False
+    try:
+        from datetime import date
+
+        from stock_platform_providers.calendar import get_trading_calendar
+
+        book_day = date.fromisoformat(book)
+        report_day = date.fromisoformat(report)
+    except (TypeError, ValueError):
+        return False
+    cal = get_trading_calendar("CN")
+    # One session of lag is tolerated: the next session after the book date may
+    # still be the report date. Anything later is stale.
+    return cal.next_trading_day(book_day) < report_day
+
+
 def plan_orders(
     book: Sequence[Mapping[str, Any]],
     review: Mapping[str, Any],
@@ -69,6 +100,7 @@ def plan_orders(
     lot: int = DEFAULT_LOT,
     total_value: float | None = None,
     cost_model: Any | None = None,
+    asof: str | None = None,
 ) -> dict[str, Any]:
     """把复核裁决翻译成具体委托数量。
 
@@ -90,6 +122,12 @@ def plan_orders(
         cost_model = CostModel()
 
     rows = [r for r in (book or []) if isinstance(r, Mapping)]
+    report_asof = asof if asof is not None else (review or {}).get("asof")
+    book_asof = next(
+        (str(r.get("holdings_asof") or "").strip() for r in rows if r.get("holdings_asof")),
+        "",
+    )
+    stale = holdings_book_stale(book_asof, report_asof)
     verdicts = {
         _code_of(r): r
         for r in ((review or {}).get("rows") or [])
@@ -127,7 +165,13 @@ def plan_orders(
         order_action = "none"
         capped = False
 
-        if action == "exit":
+        # ADR 0099: a book more than one session behind the report still says
+        # what the rules think, but it must not name a share count. The
+        # 2026-11-09 order was produced from exactly such a book.
+        if stale:
+            order_action = "stale"
+            reason = _STALE_REASON
+        elif action == "exit":
             sell_qty = _floor_lot(avail, lot)
             order_action = "exit"
             if verdict.get("deferred"):
@@ -170,6 +214,7 @@ def plan_orders(
                 ),
                 "remainingQty": remaining,
                 "capped": capped,
+                "stale": stale,
                 "assetClass": verdict.get("asset_class") or row.get("asset_class"),
             }
         )
@@ -192,6 +237,10 @@ def plan_orders(
         "totalAmount": round(sum(o["amount"] for o in actionable), 2),
         "totalFee": round(sum(o["fee"] for o in actionable), 2),
         "totalNetAmount": round(sum(o["netAmount"] for o in actionable), 2),
+        "stale": stale,
+        "staleReason": _STALE_REASON if stale else None,
+        "bookAsof": book_asof or None,
+        "reportAsof": str(report_asof or "") or None,
         "costModel": {
             "commissionRate": getattr(cost_model, "commission_rate", None),
             "stampSellRate": getattr(cost_model, "stamp_sell_rate", None),

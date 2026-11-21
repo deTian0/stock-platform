@@ -861,6 +861,20 @@ def _rankings_section(
             lines.append("_空（fail-closed，不生成占位条目）_")
             lines.append("")
             continue
+        if slug == "actions" and (rankings.get("positionSizing") or {}).get("stale"):
+            # ADR 0099: the hand book is more than one session behind the
+            # report. Say so and give no share count — an old book is what
+            # produced the 2026-11-09 order.
+            sizing = rankings.get("positionSizing") or {}
+            lines.append(f"## {num}、{label}（账过期）")
+            lines.append("")
+            lines.append(
+                f"**账过期**：持仓账日期 {sizing.get('bookAsof') or '-'} "
+                f"落后简报基准日 {sizing.get('reportAsof') or '-'} 超过一个交易日，"
+                "不给出买卖数量。请先更新 `local/holdings.json`。"
+            )
+            lines.append("")
+            continue
         if slug == "actions" and any(it.get("suggestQty") for it in items):
             # ADR 0081：操作建议必须可执行 —— 给出股数 / 金额，而不只是一句 reason。
             # ADR 0098：卖出所得区分毛额 / 费用 / 净额，费用走 portfolio.CostModel

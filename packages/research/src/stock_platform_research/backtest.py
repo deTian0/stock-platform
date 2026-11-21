@@ -282,6 +282,7 @@ def run_portfolio_backtest(
     stamp_sell_rate: float = DEFAULT_STAMP_SELL_RATE,
     slippage_bps: float = 0.0,
     min_commission: float = 0.0,
+    fill_lag_days: int = 0,
     value_factor: bool = False,
     weights: Mapping[str, float] | None = None,
     universe: str = "stock",
@@ -326,6 +327,12 @@ def run_portfolio_backtest(
     function the logged-picks replay (:func:`picks_backtest.run_picks_backtest`)
     runs. This wrapper contributes only the screener entry provider, so the two
     paths share one engine and cannot drift.
+
+    ``fill_lag_days`` (default ``0``) is the fill timing. ``0`` buys and sells at
+    the same close the signal was scored on — the B1 baseline, bit-for-bit.
+    ``1`` scores on close T and fills at the next session's close, and a sale's
+    proceeds cannot fund a buy until that sale has filled. No other value is
+    accepted. The signal itself is unchanged.
 
     ``pct_scale`` (default ``"auto"``) forwards to :func:`compute_features` and
     repairs the mixed-scale ``pct_chg`` dump, so the price-limit checks receive
@@ -387,6 +394,7 @@ def run_portfolio_backtest(
             cooldown_policy=cooldown_policy,
             cost_model=cost_model,
             regime=regime,
+            fill_lag_days=fill_lag_days,
         ),
     )
 
@@ -416,6 +424,7 @@ def run_portfolio_backtest(
             "stamp_sell_rate": stamp_sell_rate,
             "slippage_bps": slippage_bps,
             "min_commission": min_commission,
+            "fill_lag_days": int(fill_lag_days),
             "value_factor": value_factor,
             "universe": universe,
             # B6.1: the scale in force for ``pct_chg`` — echo it so an A/B run is

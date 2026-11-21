@@ -26,9 +26,10 @@
 .PARAMETER SkipPlatformPost
   ADR 0097: after a successful ``apply`` the wrapper also runs the platform
   post-close steps that need today's bar — ``stock-platform-loop-health``
-  (local/health/) and ``stock-platform-shadow-board --settle-daily``
-  (local/shadow/). Both are best-effort and never change the exit code. Pass this
-  switch to run the engine backfill alone (debugging only).
+  (local/health/), ``stock-platform-shadow-board --settle-daily``
+  (local/shadow/) and ``stock-platform-paper-auto`` (local/paper_auto/, ADR 0099).
+  All three are best-effort and never change the exit code. Pass this switch to
+  run the engine backfill alone (debugging only).
 
 .EXAMPLE
   .\scripts\ops\Invoke-MarketDbBackfill.ps1 -Mode dry-run -EngineRoot <engine-root>
@@ -94,8 +95,12 @@ Write-Host "BACKFILL mode=$Mode exit=$ec"
 #   2. shadow --settle-daily -> settle pending shadow ledger rows with closes that
 #      only exist now (local/shadow/, ADR 0093 forward samples). Without this the
 #      forward ledger stays pending forever and Y2 never gets evidence.
-# Both are best-effort: a failure is reported but never turns a successful backfill
-# into a failed task, and never changes $ec.
+#   3. paper-auto -> replay the production ②A board into local/paper_auto/
+#      (ADR 0099). Needs today's bar for the next-session fill, so it belongs
+#      here and not in the 15:30 pipeline. Never writes holdings.json or the
+#      manual paper cabin.
+# All three are best-effort: a failure is reported but never turns a successful
+# backfill into a failed task, and never changes $ec.
 if ($ec -eq 0 -and $Mode -eq 'apply' -and -not $SkipPlatformPost) {
   $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
   $platformPy = Join-Path $repoRoot '.venv\Scripts\python.exe'
@@ -110,6 +115,16 @@ if ($ec -eq 0 -and $Mode -eq 'apply' -and -not $SkipPlatformPost) {
     Write-Host 'POST shadow-settle'
     & $platformPy -m stock_platform_research.shadow_board.cli --settle-daily
     Write-Host "POST shadow-settle exit=$LASTEXITCODE"
+
+    # ADR 0099: the automatic paper book. Briefs live under the refresh output;
+    # the CLI skips cleanly when that tree has no ②A picks yet.
+    $briefsDir = Join-Path $repoRoot 'local\refresh\briefs'
+    if ($env:STOCK_PLATFORM_REFRESH_OUT) {
+      $briefsDir = Join-Path $env:STOCK_PLATFORM_REFRESH_OUT 'briefs'
+    }
+    Write-Host 'POST paper-auto'
+    & $platformPy -m stock_platform_research.paper_auto_cli --briefs-dir $briefsDir
+    Write-Host "POST paper-auto exit=$LASTEXITCODE"
   }
   catch {
     Write-Warning "platform post-close step failed: $($_.Exception.Message)"

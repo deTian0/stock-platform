@@ -201,6 +201,7 @@ class PositionState:
     entry_idx: int
     target: float
     peak: float
+    exit_reason: str | None = None
 
 
 @dataclass(frozen=True)

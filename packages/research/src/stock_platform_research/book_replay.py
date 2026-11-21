@@ -69,6 +69,10 @@ class ReplayParams:
     cooldown_policy: CooldownPolicy = field(default_factory=CooldownPolicy)
     cost_model: CostModel = field(default_factory=CostModel)
     regime: Mapping[str, bool] | None = None
+    # 0 = fill at the signal close (B1 baseline). 1 = signal at close T, fill at
+    # the next session's close, and sale proceeds cannot fund a buy that fills
+    # the same session. Anything else is rejected. Default keeps the baseline.
+    fill_lag_days: int = 0
 
 
 @dataclass
@@ -142,6 +146,11 @@ def replay_book(
     (those never appear in ``trades``, so a caller replaying the schedule needs them).
     """
     p = params or ReplayParams()
+    lag = int(p.fill_lag_days)
+    if lag not in (0, 1):
+        raise ValueError(f"fill_lag_days must be 0 or 1, got {p.fill_lag_days!r}")
+    if lag == 1:
+        return _replay_next_close(feats, entry_provider=entry_provider, params=p)
 
     if feats.empty:
         # Neutral loop outputs only — the wrapper owns ``ok`` / ``reason`` /
@@ -206,37 +215,17 @@ def replay_book(
             )
 
             if decision is not None:
-                reason = decision.reason
-                # Fill at the slipped price; both legs price through the shared
-                # CostModel so the basis is symmetric with the buy side.
-                sell_fill = cost_model.fill_price(px, is_buy=False)
-                gross_fill = pos.shares * sell_fill
-                proceeds = gross_fill - cost_model.costs(gross_fill, code, is_buy=False)
-                entry_notional = pos.shares * pos.entry_price
-                cost_basis = entry_notional + cost_model.costs(
-                    entry_notional, code, is_buy=True
+                pos.exit_reason = decision.reason
+                cash = _close_trade(
+                    pos=pos,
+                    px=px,
+                    di=di,
+                    day_str=day_str,
+                    cost_model=cost_model,
+                    cash=cash,
+                    trades=trades,
+                    last_exit_idx=last_exit_idx,
                 )
-                cash += proceeds
-                trades.append(
-                    {
-                        "code": code,
-                        "asset_class": asset_class(code),
-                        "entry_idx": pos.entry_idx,
-                        "exit_idx": di,
-                        "held_days": held,
-                        "entry_price": pos.entry_price,
-                        "exit_price": sell_fill,
-                        "entry_value": round(entry_notional, 2),
-                        "exit_value": round(gross_fill, 2),
-                        "gross_ret": round((sell_fill / pos.entry_price - 1.0) * 100.0, 4),
-                        "net_ret": round((proceeds / cost_basis - 1.0) * 100.0, 4)
-                        if cost_basis
-                        else 0.0,
-                        "reason": reason,
-                        "exit_date": day_str,
-                    }
-                )
-                last_exit_idx[code] = di
                 to_close.append(code)
         for code in to_close:
             del positions[code]
@@ -339,6 +328,287 @@ def replay_book(
         for code, pos in positions.items()
     ]
 
+    return {
+        "equity_curve": equity_curve,
+        "trades": trades,
+        "open_positions": open_positions,
+        "n_days": len(equity_curve),
+        "final_equity": equity_curve[-1]["equity"] if equity_curve else float(p.initial_capital),
+        "initial_capital": p.initial_capital,
+        "cash": cash,
+    }
+
+
+def _row_px(row: pd.Series, name: str) -> float | None:
+    if name not in row.index:
+        return None
+    v = row[name]
+    if v is None or pd.isna(v):
+        return None
+    v = float(v)
+    return None if v <= 0 else v
+
+
+def _close_trade(
+    *,
+    pos: PositionState,
+    px: float,
+    di: int,
+    day_str: str,
+    cost_model: CostModel,
+    cash: float,
+    trades: list[dict[str, Any]],
+    last_exit_idx: dict[str, int],
+) -> float:
+    """Book one sell at ``px`` and return the cash after proceeds. Shared by both lags."""
+    held = di - pos.entry_idx
+    sell_fill = cost_model.fill_price(px, is_buy=False)
+    gross_fill = pos.shares * sell_fill
+    proceeds = gross_fill - cost_model.costs(gross_fill, pos.code, is_buy=False)
+    entry_notional = pos.shares * pos.entry_price
+    cost_basis = entry_notional + cost_model.costs(entry_notional, pos.code, is_buy=True)
+    cash += proceeds
+    trades.append(
+        {
+            "code": pos.code,
+            "asset_class": asset_class(pos.code),
+            "entry_idx": pos.entry_idx,
+            "exit_idx": di,
+            "held_days": held,
+            "entry_price": pos.entry_price,
+            "exit_price": sell_fill,
+            "entry_value": round(entry_notional, 2),
+            "exit_value": round(gross_fill, 2),
+            "gross_ret": round((sell_fill / pos.entry_price - 1.0) * 100.0, 4),
+            "net_ret": round((proceeds / cost_basis - 1.0) * 100.0, 4) if cost_basis else 0.0,
+            "reason": pos.exit_reason or "",
+            "exit_date": day_str,
+        }
+    )
+    last_exit_idx[pos.code] = di
+    return cash
+
+
+def _open_trade(
+    *,
+    row: Mapping[str, Any],
+    di: int,
+    cash: float,
+    slot_value: float,
+    params: ReplayParams,
+    positions: dict[str, PositionState],
+) -> float:
+    """Open one lot-rounded long at the candidate close. Returns cash left."""
+    code = str(row.get("code"))
+    px = float(row.get("close"))
+    if px <= 0 or pd.isna(px):
+        return cash
+    if is_limit_up(code, row.get("pct_chg")):
+        return cash
+    fill = params.cost_model.fill_price(px, is_buy=True)
+    budget = min(cash, slot_value * float(row.get("slot_mult", 1.0)))
+    shares = math.floor(budget / fill / params.lot_size) * params.lot_size
+    if shares <= 0:
+        return cash
+    gross = shares * fill
+    cost = gross + params.cost_model.costs(gross, code, is_buy=True)
+    if cost > cash:
+        return cash
+    cash -= cost
+    positions[code] = PositionState(
+        code=code,
+        entry_price=fill,
+        shares=float(shares),
+        entry_idx=di,
+        target=params.exit_policy.target_price(fill),
+        peak=fill,
+    )
+    return cash
+
+
+def _replay_next_close(
+    feats: pd.DataFrame,
+    *,
+    entry_provider: EntryProvider,
+    params: ReplayParams,
+) -> dict[str, Any]:
+    """Same book, but a decision at close T fills at the next session's close.
+
+    A signal is still scored only on that day's frame (the provider is unchanged).
+    The order is queued and fills on the next bar that exists for that code: no bar
+    means suspended, so the order waits. Cash from a sell is not spendable until the
+    sell has filled, which is the next session — so a same-day round trip cannot
+    fund itself. Limit seals and the exit decision are judged on the **fill** bar,
+    the only bar whose close is actually traded. Pending orders left at the last
+    session never fill.
+    """
+    p = params
+    if feats.empty:
+        return {
+            "equity_curve": [],
+            "trades": [],
+            "open_positions": [],
+            "n_days": 0,
+            "final_equity": float(p.initial_capital),
+            "initial_capital": p.initial_capital,
+            "cash": float(p.initial_capital),
+        }
+
+    cash = float(p.initial_capital)
+    positions: dict[str, PositionState] = {}
+    last_exit_idx: dict[str, int] = {}
+    equity_curve: list[dict[str, Any]] = []
+    trades: list[dict[str, Any]] = []
+    pending_buys: list[dict[str, Any]] = []
+    pending_sells: dict[str, str] = {}
+
+    grouped = list(feats.groupby("trade_date", sort=True))
+    for di, (day, frame) in enumerate(grouped):
+        day_str = day.date().isoformat()
+        by_code = {str(r["code"]): r for _, r in frame.iterrows()}
+        px_by_code = {c: _row_px(r, "close") for c, r in by_code.items()}
+
+        # --- fills decided on an earlier close, priced at today's close ---
+        still_selling: dict[str, str] = {}
+        for code, reason in pending_sells.items():
+            pos = positions.get(code)
+            px = px_by_code.get(code)
+            if pos is None or px is None:
+                still_selling[code] = reason
+                continue
+            row = by_code[code]
+            if is_limit_down(code, row.get("pct_chg") if "pct_chg" in row.index else None):
+                still_selling[code] = reason
+                continue
+            pos.peak = advance_peak(pos.peak, px)
+            pos.exit_reason = reason
+            cash = _close_trade(
+                pos=pos,
+                px=px,
+                di=di,
+                day_str=day_str,
+                cost_model=p.cost_model,
+                cash=cash,
+                trades=trades,
+                last_exit_idx=last_exit_idx,
+            )
+            del positions[code]
+        pending_sells = still_selling
+
+        still_buying: list[dict[str, Any]] = []
+        for order in pending_buys:
+            code = str(order["code"])
+            row = by_code.get(code)
+            px = px_by_code.get(code)
+            # No bar yet: the code is suspended. Keep the order until its next
+            # real session, which is the first close that can be traded.
+            if row is None or px is None:
+                still_buying.append(order)
+                continue
+            if code in positions or code in pending_sells:
+                continue
+            if p.cooldown_policy.blocks(last_exit_idx=last_exit_idx.get(code), current_idx=di):
+                continue
+            cash = _open_trade(
+                row={
+                    "code": code,
+                    "close": px,
+                    "pct_chg": row.get("pct_chg") if "pct_chg" in row.index else None,
+                },
+                di=di,
+                cash=cash,
+                slot_value=order["slot_value"],
+                params=p,
+                positions=positions,
+            )
+            # Unfilled (limit-up, or the lot does not fit the queued budget) is not
+            # retried. The order was for this session's close only.
+        pending_buys = still_buying
+
+        # --- mark, then decide today's orders (they cannot fill today) ---
+        total = cash
+        holdings: list[float] = []
+        for pos in positions.values():
+            px = px_by_code.get(pos.code)
+            mv = pos.shares * (px if px is not None else pos.entry_price)
+            total += mv
+            holdings.append(mv)
+        held_value = sum(holdings)
+        equity_curve.append(
+            {
+                "date": day_str,
+                "equity": round(total, 2),
+                "n_positions": len(positions),
+                "hhi": round(hhi(holdings), 6),
+                "top_weight": round(max(holdings) / held_value, 6) if held_value > 0 else 0.0,
+                "invested_ratio": round(held_value / total, 6) if total > 0 else 0.0,
+            }
+        )
+
+        tradable = True if p.regime is None else bool(p.regime.get(day_str, True))
+        slot_value = total / p.max_positions
+        for code, pos in list(positions.items()):
+            if code in pending_sells:
+                continue
+            px = px_by_code.get(code)
+            if px is None:
+                continue
+            row = by_code[code]
+            if is_limit_down(code, row.get("pct_chg") if "pct_chg" in row.index else None):
+                continue
+            peak = advance_peak(pos.peak, px)
+            decision = evaluate_exit(
+                px=px,
+                entry_price=pos.entry_price,
+                target=pos.target,
+                peak=peak,
+                held_days=di - pos.entry_idx,
+                ma20=_row_px(row, "ma20"),
+                ma60=_row_px(row, "ma60"),
+                policy=p.exit_policy,
+            )
+            if decision is not None:
+                pos.peak = peak
+                pending_sells[code] = decision.reason
+
+        if tradable and len(positions) < p.max_positions:
+            candidates = entry_provider(
+                EntryContext(
+                    day_index=di,
+                    day=day_str,
+                    frame=frame,
+                    positions=positions,
+                    cash=cash,
+                    equity=total,
+                    last_exit_idx=last_exit_idx,
+                    params=p,
+                    trades=trades,
+                )
+            )
+            held = set(positions) | set(pending_sells) | {str(o["code"]) for o in pending_buys}
+            fresh = [c for c in (candidates or []) if str(c.get("code")) not in held]
+            room = p.max_positions - len(positions) - len(pending_buys)
+            for row in fresh[: p.max_picks_per_day]:
+                if room <= 0:
+                    break
+                pending_buys.append(
+                    {"code": str(row.get("code")), "slot_value": slot_value, "signal_idx": di}
+                )
+                room -= 1
+
+    last_day_index = len(equity_curve) - 1
+    open_positions = [
+        {
+            "code": code,
+            "entry_idx": pos.entry_idx,
+            "entry_price": pos.entry_price,
+            "shares": pos.shares,
+            "target": pos.target,
+            "peak": pos.peak,
+            "held_days": max(0, last_day_index - pos.entry_idx),
+        }
+        for code, pos in positions.items()
+    ]
     return {
         "equity_curve": equity_curve,
         "trades": trades,

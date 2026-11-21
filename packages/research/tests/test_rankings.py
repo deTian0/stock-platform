@@ -386,3 +386,36 @@ def test_stale_book_produces_the_real_exit_instead_of_a_false_hold() -> None:
     assert len(actions) == 1
     assert actions[0]["action"] == "exit"
     assert "stop_loss" in (actions[0]["reason"] or "")
+
+
+def test_expired_book_is_not_rendered_as_an_order() -> None:
+    """More than one session behind: the rule still says exit, the board must not.
+
+    2026-11-05 → 2026-11-09 is two sessions. Share counts are already zero;
+    the markdown used to list the exit anyway.
+    """
+    panel = pd.DataFrame(
+        [{"symbol": "000533", "close": 9.32, "ma20": 9.5, "ma60": 9.8, "pct_chg": 0.5}]
+    )
+    out = build_rankings(
+        _scored(20),
+        holdings=[
+            {
+                "code": "000533",
+                "entry_price": 10.449,
+                "price": 9.32,
+                "qty": 900,
+                "held_days": 10,
+                "holdings_asof": "2026-11-05",
+            }
+        ],
+        panel=panel,
+        asof="2026-11-09",
+    )
+    assert out["positionSizing"]["stale"] is True
+    assert out["boards"]["actions"]["items"][0]["suggestQty"] == 0
+    md = format_rankings_markdown(out)
+    actions = md.split(f"## {ACTIONS_KEY}", 1)[1].split("\n## ", 1)[0]
+    assert "账过期" in actions
+    assert "stop_loss" not in actions
+    assert "900" not in actions

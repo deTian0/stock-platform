@@ -3,9 +3,21 @@
 > 日期：2026-11-10  
 > 版本：**`v4.15.0` 已发布**（影子附录说明 + ③B 费用净额 + 模拟盘 2 万本金，ADR [`0098`](architecture/0098-shadow-explanation-and-paper-capital.md)）  
 > 分支：**仅 `main`**  
-> 工作区：F1/T3/A1/R5-P 已落；影子终榜 ADR [`0093`](architecture/0093-multi-strategy-shadow-board.md)；lvrev `trail_tp` ADR [`0094`](architecture/0094-lvrev-trail-tp-exit.md) **Accepted（opt-in，默认关）**；补充行情库 ADR [`0095`](architecture/0095-aux-market-store.md)；午间会话 ADR [`0096`](architecture/0096-midday-digest-session.md)；**持仓单一真源 + 盘后收口** ADR [`0097`](architecture/0097-holdings-single-source-and-post-close.md)；**影子说明 / 卖出费用 / 模拟盘本金** ADR [`0098`](architecture/0098-shadow-explanation-and-paper-capital.md)；**本仓模拟舱** [`ops/paper-cabin.md`](ops/paper-cabin.md)；**WorkBuddy 运维清单** [`ops/workbuddy-runbook.md`](ops/workbuddy-runbook.md)。根/包 README 与 `plans`/`scheduler` 已对齐 `v4.14.0`。`local/` 见 [`ops/local-runtime.md`](ops/local-runtime.md)。  
-> 进行中：影子前向账本与 S2-P1 快照**前向证据积累中**；**Y2 暂停**（无 `adopt`）。同花顺真实模拟盘**已放弃**。**模拟盘每日自动开平仓账本尚未建**（`PaperBroker` 仍命令驱动，报告只出费用列与净额）。  
+> 工作区：F1/T3/A1/R5-P 已落；影子终榜 ADR [`0093`](architecture/0093-multi-strategy-shadow-board.md)；lvrev `trail_tp` ADR [`0094`](architecture/0094-lvrev-trail-tp-exit.md) **Accepted（opt-in，默认关）**；补充行情库 ADR [`0095`](architecture/0095-aux-market-store.md)；午间会话 ADR [`0096`](architecture/0096-midday-digest-session.md)；**持仓单一真源 + 盘后收口** ADR [`0097`](architecture/0097-holdings-single-source-and-post-close.md)；**影子说明 / 卖出费用 / 模拟盘本金** ADR [`0098`](architecture/0098-shadow-explanation-and-paper-capital.md)；**本仓模拟舱** [`ops/paper-cabin.md`](ops/paper-cabin.md)；**WorkBuddy 运维清单** [`ops/workbuddy-runbook.md`](ops/workbuddy-runbook.md)。根/包 README 与 `plans` 入口已对齐 `v4.15.0`。`local/` 见 [`ops/local-runtime.md`](ops/local-runtime.md)。  
+> 进行中：影子前向账本与 S2-P1 快照**前向证据积累中**；**Y2 暂停**（无 `adopt`）。同花顺真实模拟盘**已放弃**。**自动模拟账已建**（ADR [`0099`](architecture/0099-paper-auto-ledger.md)，落 `local/paper_auto/`，18:30 回补后推进）；手工模拟舱 `PaperBroker` 仍命令驱动。  
 > 这是**现在**读仓库的入口。历史里程碑叙事留在 [`ROADMAP.md`](ROADMAP.md) 与 [`plans/trading-system-roadmap.md`](plans/trading-system-roadmap.md) 的修订记录里，不要从那些旧焦点段开工。
+
+## 现行自检（2026-11-20）
+
+在 `v4.15.0` / `main` 干净工作区上复跑（`.venv`，`STOCK_PLATFORM_PROVIDER_PRESET=replay`，清空 `STOCK_PLATFORM_ENGINE_MARKET_DB`）：
+
+| 检查 | 结果 |
+|------|------|
+| `pytest packages apps -q` | **1654 passed, 5 skipped** |
+| `check_docs.ps1` | OK（214 文件 / 219 篇 markdown） |
+| `check_versions.ps1` | OK（`VERSION=4.15.0`，5 包一致） |
+
+下面「通宵迭代纪要」里的测试表是 **2026-11-07、`v4.14.0`** 当时的记录，不要当成现行数字。
 
 ## 通宵迭代纪要（2026-11-06 → 11-07）
 
@@ -31,7 +43,7 @@
 
 - **同花顺真实模拟盘放弃** → 本仓模拟舱：`stock-platform-paper` 扩展 buy/sell/positions/account/fills，落盘 `local/paper_cabin/`；文档 [`ops/paper-cabin.md`](ops/paper-cabin.md)；`ths_sim` mock 仅端口演示
 
-### 测试结果
+### 测试结果（当时，`v4.14.0`）
 
 | 检查 | 结果 |
 |------|------|
@@ -57,10 +69,11 @@
 
 ### 建议的下一刀
 
-1. **按 WorkBuddy 运维清单照做**：[`ops/workbuddy-runbook.md`](ops/workbuddy-runbook.md)（`trail_tp=1` 观察、工作日 11:30 midday、paper 模拟买卖、aux 增量、影子 `-ShadowBoard` 日结攒样本）  
-2. **影子前向账本**攒满 `MIN_MEANINGFUL_SAMPLE` 再下结论；Y2 仍等 `adopt`  
-3. **不要**再推进同花顺真实模拟盘；模拟买卖以本仓模拟舱为准  
-4. **不要**再无新假设扫过滤/仓位贝叶斯；若再做策略实验须有新机制假说 + 事先标准；改 `trail_tp` 出厂默认须另 ADR + 全量回测
+1. **自动模拟账攒样本**（ADR [`0099`](architecture/0099-paper-auto-ledger.md)）：18:30 回补后推进 `local/paper_auto/`，两臂（现行出场 / `trail_tp`）够样本再决定是否签核改默认。**不要**因此改 `W_DEFAULT`、回测默认成交或回测本金。
+2. **按 WorkBuddy 运维清单照做**：[`ops/workbuddy-runbook.md`](ops/workbuddy-runbook.md)（`trail_tp=1` 观察、工作日 11:30 midday、paper 模拟买卖、aux 增量、影子 `-ShadowBoard` 日结攒样本）  
+3. **影子前向账本**攒满 `MIN_MEANINGFUL_SAMPLE` 再下结论；Y2 仍等 `adopt`  
+4. **不要**再推进同花顺真实模拟盘；模拟买卖以本仓模拟舱为准  
+5. **不要**再无新假设扫过滤/仓位贝叶斯；若再做策略实验须有新机制假说 + 事先标准；改 `trail_tp` 出厂默认须另 ADR + 全量回测
 
 ## 文档放哪
 
