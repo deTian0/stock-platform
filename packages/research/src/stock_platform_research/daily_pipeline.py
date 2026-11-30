@@ -161,6 +161,7 @@ def run_daily_pipeline(
     datasets: list[str] | None = None,
     holdings: list[dict[str, Any]] | None = None,
     name_map: Mapping[str, str] | None = None,
+    industry_map: Mapping[str, str] | None = None,
     top_n: int = 10,
     lookback_days: int = 120,
     skip_refresh: bool = False,
@@ -458,6 +459,7 @@ def run_daily_pipeline(
                     asof=asof_s,
                     panel=panel,
                     name_map=name_map,
+                    industry_map=industry_map,
                     shadow_dir=shadow_dir,
                 )
         except Exception as exc:  # noqa: BLE001 — shadow chain never blocks production

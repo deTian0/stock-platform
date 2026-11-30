@@ -152,6 +152,39 @@ def _build_name_map(args: argparse.Namespace) -> dict[str, str] | None:
     return out or None
 
 
+def _build_industry_map(args: argparse.Namespace) -> dict[str, str] | None:
+    """Best-effort ``6位码 → 行业`` map from the engine ``market.db`` (影子板专用).
+
+    影子 Final Board 的 Set A 硬闸含「行业集中度上限」；缺行业时
+    :func:`shadow_board.round2.apply_round2_set_a` 把每一行都记成
+    ``_unknown``，于是每天十余只不同行业的候选被当成同一行业整板砍掉
+    （2026-11 生产实测：入闸 16 / 过闸 2，淘汰理由 14 条全是 ``_unknown ≥ 2``）。
+    这里把引擎 ``fundamentals.industry`` 供给到影子链，只在取不到时退回 ``None``
+    （= 旧行为 ``_unknown``），绝不影响主链 picks / 评分 / 结算。
+    """
+    if str(args.provider or "").strip().lower() == "replay":
+        return None
+    db = str(
+        args.market_db or os.environ.get("STOCK_PLATFORM_ENGINE_MARKET_DB", "") or ""
+    ).strip()
+    if not db or not Path(db).is_file():
+        return None
+    from .backtest_cli import load_engine_industry
+    from .rankings import code_key
+
+    try:
+        raw = load_engine_industry(db)
+    except (KeyError, OSError):
+        return None
+    out: dict[str, str] = {}
+    for code, industry in raw.items():
+        key = code_key(code)
+        text = str(industry or "").strip()
+        if key and text and text.lower() != "nan":
+            out.setdefault(key, text)
+    return out or None
+
+
 def _resolve_persist(args: argparse.Namespace) -> bool:
     """Default the refresh-JSON dump by provider.
 
@@ -385,6 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     provider = _build_provider(args)
     market_source = _build_market_symbol_source(args)
     name_map = _build_name_map(args)
+    industry_map = _build_industry_map(args)
     _refresh_symbol_master(args)
     asof = date.fromisoformat(args.asof)
     holdings: list[dict[str, Any]] | None = None
@@ -403,6 +437,7 @@ def main(argv: list[str] | None = None) -> int:
         provider=provider,
         holdings=holdings,
         name_map=name_map,
+        industry_map=industry_map,
         out_dir=args.out,
         universe_path=args.universe,
         universe_tier=args.tier,

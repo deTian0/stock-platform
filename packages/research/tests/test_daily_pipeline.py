@@ -478,6 +478,36 @@ def test_daily_pipeline_shadow_board_opt_in_writes_isolated_output(
     assert report.picksLedger is not None  # production chain unaffected
 
 
+def test_daily_pipeline_forwards_industry_map_to_the_shadow_board(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """行业必须送到影子板：缺行业时 Round2 集中度闸门把每只都记 `_unknown`。
+
+    2026-11 生产实测（asof=2026-11-27）：不传行业 → 入闸 16 / 过闸 2，
+    淘汰 6 条理由清一色 `_unknown ≥ 2`；传入引擎 ``fundamentals.industry``
+    后淘汰 0、席位 8。此处只钉住「透传」这一段，闸门本身在
+    ``test_shadow_board_round2*`` 覆盖。
+    """
+    seen: dict[str, Any] = {}
+
+    def _spy(**kwargs: Any) -> dict[str, Any]:
+        seen.update(kwargs)
+        return {"ok": True, "excludedFromPerformance": True, "shadowOnly": True}
+
+    monkeypatch.setattr(
+        "stock_platform_research.shadow_board.daily_hook.run_shadow_board_daily",
+        _spy,
+    )
+    ind = {"600010": "普钢", "002648": "化工原料"}
+    report = run_daily_pipeline(
+        **_pipeline_kwargs(tmp_path, date(2026, 9, 2)),
+        industry_map=ind,
+        shadow_board=True,
+    )
+    assert report.ok
+    assert seen.get("industry_map") == ind
+
+
 def test_daily_pipeline_shadow_board_failure_never_blocks_the_brief(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
