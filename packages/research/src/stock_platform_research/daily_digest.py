@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .hit_tracking import format_hit_report, open_hit_repository
-from .performance import build_attribution, format_pct, settled_records
+from .performance import format_pct, overview_returns, settled_records
 from .persistence import BriefRecord, open_brief_repository
 from .report_html import render_report_html
 
@@ -54,17 +54,17 @@ def performance_summary(asof: str | None = None) -> dict[str, Any]:
 
     Never raises: a missing or unreadable file yields ``{"available": False}``
     so a digest is never blocked by the log. Counts are computed from a tolerant
-    line-by-line parse (a corrupt line is skipped, not fatal); the returns block
-    reuses the single-point 口径 in :mod:`stock_platform_research.performance`
-    (``settled_records`` + ``build_attribution``) so the digest numbers and the
-    performance CLI never drift.
+    line-by-line parse (a corrupt line is skipped, not fatal). The returns block
+    reuses :func:`stock_platform_research.performance.overview_returns` (same
+    ratios as ``build_attribution``) but skips the buckets and equity curve the
+    digest does not print.
     """
     out: dict[str, Any] = {"available": False}
     path = _perf_log_path()
     if not path.is_file():
         return out
     total = pending = settled = asof_pending = 0
-    parsed: list[Mapping[str, Any]] = []
+    settled_rows: list[Mapping[str, Any]] = []
     try:
         with path.open("r", encoding="utf-8") as fh:
             for line in fh:
@@ -77,14 +77,14 @@ def performance_summary(asof: str | None = None) -> dict[str, Any]:
                     continue
                 if not isinstance(row, Mapping):
                     continue
-                parsed.append(row)
                 total += 1
                 if row.get("pending"):
                     pending += 1
+                    if asof and str(row.get("date") or "")[:10] == asof:
+                        asof_pending += 1
                 else:
                     settled += 1
-                if asof and str(row.get("date") or "")[:10] == asof and row.get("pending"):
-                    asof_pending += 1
+                    settled_rows.append(row)
     except OSError:
         return out
     out = {
@@ -93,7 +93,7 @@ def performance_summary(asof: str | None = None) -> dict[str, Any]:
         "total": total,
         "pending": pending,
         "settled": settled,
-        "returns": build_attribution(settled_records(parsed)),
+        "returns": overview_returns(settled_records(settled_rows)),
     }
     if asof:
         out["asofPending"] = asof_pending
@@ -155,28 +155,72 @@ def _cell(value: Any, *, price: bool = False, pct: bool = False) -> str:
     return str(value)
 
 
-def _quote_triplet(
-    symbol: Any,
+def _bar_return(closed: Any, prev_close: float | None) -> float | None:
+    """``closed / prev_close - 1``. None when either input cannot divide."""
+    if closed is None or prev_close in (None, 0):
+        return None
+    try:
+        return float(closed) / float(prev_close) - 1.0
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+
+
+def _row_returns(
+    rows: list[Mapping[str, Any]],
     *,
+    asof: str,
+    quote_date: str | None,
     show_quotes: bool,
     quotes: Mapping[str, Mapping[str, Any]] | None,
-    prev_close: float | None,
-) -> tuple[str, str, str]:
+    prior_closes: Mapping[str, Any] | None,
+) -> list[float]:
+    """Raw changes for rows that have a usable price. Empty when quotes are hidden."""
     if not show_quotes:
-        return _DASH, _DASH, _DASH
-    bar = (quotes or {}).get(_sym6(symbol)) or {}
+        return []
+    out: list[float] = []
+    for row in rows:
+        bar = (quotes or {}).get(_sym6(row.get("symbol"))) or {}
+        prev = _prev_for(
+            row.get("symbol"),
+            row.get("close"),
+            asof=asof,
+            quote_date=quote_date,
+            prior_closes=prior_closes,
+        )
+        pct = _bar_return(bar.get("close"), prev)
+        if pct is not None:
+            out.append(pct)
+    return out
+
+
+def _row_move(
+    row: Mapping[str, Any],
+    *,
+    asof: str,
+    quote_date: str | None,
+    show_quotes: bool,
+    quotes: Mapping[str, Mapping[str, Any]] | None,
+    prior_closes: Mapping[str, Any] | None,
+) -> tuple[str, str, str, float | None]:
+    """Open / close / change cells plus the raw change, computed once per row."""
+    if not show_quotes:
+        return _DASH, _DASH, _DASH, None
+    bar = (quotes or {}).get(_sym6(row.get("symbol"))) or {}
     opened = bar.get("open")
     closed = bar.get("close")
-    pct = None
-    if closed is not None and prev_close not in (None, 0):
-        try:
-            pct = float(closed) / float(prev_close) - 1.0
-        except (TypeError, ValueError, ZeroDivisionError):
-            pct = None
+    prev = _prev_for(
+        row.get("symbol"),
+        row.get("close"),
+        asof=asof,
+        quote_date=quote_date,
+        prior_closes=prior_closes,
+    )
+    pct = _bar_return(closed, prev)
     return (
         _cell(opened, price=True) if opened is not None else _DASH,
         _cell(closed, price=True) if closed is not None else _DASH,
         _cell(pct, pct=True) if pct is not None else _DASH,
+        pct,
     )
 
 
@@ -221,36 +265,38 @@ def _quote_table(
     prior_closes: Mapping[str, Any] | None,
     reason_key: str = "reasonSummary",
     last_col: str = "收盘",
-) -> list[str]:
+) -> tuple[list[str], list[float]]:
+    """Render the quote table and return the raw changes it computed.
+
+    The raw changes feed the summary line, so the same row is not priced twice.
+    """
     label = _quote_label(quote_date)
     lines = [
         "| # | 代码 | 名称 | 综合分 | 收盘(asof) | "
         f"开盘({label}) | {last_col}({label}) | 涨跌({label}) | 入选理由 |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
+    pcts: list[float] = []
     for i, row in enumerate(rows, start=1):
-        prev = _prev_for(
-            row.get("symbol"),
-            row.get("close"),
+        opened, closed, pct_cell, pct = _row_move(
+            row,
             asof=asof,
             quote_date=quote_date,
-            prior_closes=prior_closes,
-        )
-        opened, closed, pct = _quote_triplet(
-            row.get("symbol"),
             show_quotes=show_quotes,
             quotes=quotes,
-            prev_close=prev,
+            prior_closes=prior_closes,
         )
+        if pct is not None:
+            pcts.append(pct)
         reason = str(row.get(reason_key) or row.get("reasonSummary") or row.get("reason") or "")
         reason = reason.replace("|", "\\|").replace("\n", " ")
         name = str(row.get("name") or "-").replace("|", "\\|")
         lines.append(
             f"| {i} | {row.get('symbol', '-')} | {name} "
             f"| {_fmt_score(row.get('composite_score'))} "
-            f"| {_fmt_price(row.get('close'))} | {opened} | {closed} | {pct} | {reason or '-'} |"
+            f"| {_fmt_price(row.get('close'))} | {opened} | {closed} | {pct_cell} | {reason or '-'} |"
         )
-    return lines
+    return lines, pcts
 
 
 def _benchmark_warning(name: str | None, symbol: str = _BENCHMARK) -> str | None:
@@ -263,33 +309,8 @@ def _benchmark_warning(name: str | None, symbol: str = _BENCHMARK) -> str | None
     )
 
 
-def _pct_value(
-    symbol: Any,
-    asof_close: Any,
-    *,
-    asof: str,
-    quote_date: str | None,
-    show_quotes: bool,
-    quotes: Mapping[str, Mapping[str, Any]] | None,
-    prior_closes: Mapping[str, Any] | None,
-) -> float | None:
-    if not show_quotes:
-        return None
-    bar = (quotes or {}).get(_sym6(symbol)) or {}
-    closed = bar.get("close")
-    prev = _prev_for(
-        symbol, asof_close, asof=asof, quote_date=quote_date, prior_closes=prior_closes
-    )
-    if closed is None or prev in (None, 0):
-        return None
-    try:
-        return float(closed) / float(prev) - 1.0
-    except (TypeError, ValueError, ZeroDivisionError):
-        return None
-
-
 def _summary_line(
-    rows: list[Mapping[str, Any]],
+    pcts: list[float],
     *,
     asof: str,
     quote_date: str | None,
@@ -299,24 +320,14 @@ def _summary_line(
     benchmark_name: str | None,
     benchmark_asof_close: float | None = None,
 ) -> list[str]:
+    """Average of ``pcts`` (already computed for the table) versus the benchmark.
+
+    ``pcts`` is empty both when quotes are hidden and when every row lacked a
+    price; ``show_quotes`` tells the two apart, so a hidden column stays silent
+    instead of reading as missing data.
+    """
     if not show_quotes:
         return []
-    pcts = [
-        p
-        for p in (
-            _pct_value(
-                row.get("symbol"),
-                row.get("close"),
-                asof=asof,
-                quote_date=quote_date,
-                show_quotes=True,
-                quotes=quotes,
-                prior_closes=prior_closes,
-            )
-            for row in rows
-        )
-        if p is not None
-    ]
     label = quote_date or _DASH
     if not pcts:
         return [
@@ -332,26 +343,9 @@ def _summary_line(
         quote_date=quote_date,
         prior_closes=prior_closes,
     )
-    bench = _pct_value(
-        _BENCHMARK,
-        bench_prev if quote_date == asof else benchmark_asof_close,
-        asof=asof,
-        quote_date=quote_date,
-        show_quotes=True,
-        quotes=quotes,
-        prior_closes=prior_closes if quote_date == asof else None,
-    )
-    # When dates match, _pct_value's asof_close argument is ignored by
-    # resolve_prev_close in favour of prior_closes. Pass prior via that map.
-    if quote_date == asof:
-        bench = None
-        bar = (quotes or {}).get(_BENCHMARK) or {}
-        closed = bar.get("close")
-        if closed is not None and bench_prev not in (None, 0):
-            try:
-                bench = float(closed) / float(bench_prev) - 1.0
-            except (TypeError, ValueError, ZeroDivisionError):
-                bench = None
+    book = quotes or {}
+    bar = book.get(_sym6(_BENCHMARK)) or book.get(_BENCHMARK) or {}
+    bench = _bar_return(bar.get("close"), bench_prev)
     head = f"> {len(pcts)} 只 {label} 平均涨跌 {avg * 100:+.2f}%"
     if bench is None:
         lines = [head + "。基准不可用", ""]
@@ -373,7 +367,7 @@ def _picks_table(
     quotes: Mapping[str, Mapping[str, Any]] | None,
     prior_closes: Mapping[str, Any] | None,
     last_col: str = "收盘",
-) -> list[str]:
+) -> tuple[list[str], list[float]]:
     return _quote_table(
         picks,
         asof=asof,
@@ -429,17 +423,16 @@ def _short_term_codes(record: "BriefRecord | None") -> list[str]:
     return _ths_codes([dict(it) for it in items if isinstance(it, Mapping)])
 
 
-def _secondary_codes(record: "BriefRecord | None", profile: str) -> list[str]:
-    """Bare 6-digit codes of the 二次精选 selection for ``profile``.
+def _secondary_source(record: "BriefRecord | None", profile: str) -> list[dict[str, Any]] | None:
+    """Rows fed to 二次精选, or ``None`` when that profile was not scored.
 
-    二次精选在 :func:`build_digest_text` 里是**现场重算**的（不入 brief 存档），
-    所以 txt 侧必须用同一个函数、同一份入参再算一次，才能和报告里的代码块逐字一致。
-    ②A 取 quality 榜 ``items``；②B 取 short_term 榜 ``pool``（无 pool 即无二次精选）。
+    ②A reads the quality board's ``items``; ②B reads the short-term board's
+    ``pool``. A missing pool means ②B was never scored, which is different from
+    an empty pool (scored, nothing passed) — callers must keep that distinction.
     """
     if record is None:
-        return []
+        return [] if profile == "quality" else None
     from .rankings import BOARD_SLUGS, QUALITY_KEY, SHORT_TERM_KEY
-    from .secondary_pick import select_secondary
 
     boards = ((record.payload or {}).get("rankings") or {}).get("boards") or {}
     if profile == "quality":
@@ -449,10 +442,21 @@ def _secondary_codes(record: "BriefRecord | None", profile: str) -> list[str]:
         board = boards.get(BOARD_SLUGS[SHORT_TERM_KEY]) or {}
         source = board.get("pool")
         if source is None:
-            return []
-    rows = [dict(it) for it in source if isinstance(it, Mapping)]
+            return None
+    return [dict(it) for it in source if isinstance(it, Mapping)]
+
+
+def _secondary_codes(record: "BriefRecord | None", profile: str) -> list[str]:
+    """Bare 6-digit codes of the 二次精选 selection for ``profile``.
+
+    Used when the selection was not already computed for the markdown. The
+    digest path passes that result in instead, so the two never diverge.
+    """
+    rows = _secondary_source(record, profile)
     if not rows:
         return []
+    from .secondary_pick import select_secondary
+
     picked = select_secondary(rows, profile=profile, top_k=THS_IMPORT_PER_LINE)
     return _ths_codes(list(picked.get("selected") or []))
 
@@ -573,18 +577,17 @@ def _secondary_lines(
         lines.append(str(note))
         lines.append("")
     if selected:
-        lines.extend(
-            _quote_table(
-                selected,
-                asof=asof,
-                quote_date=quote_date,
-                show_quotes=show_quotes,
-                quotes=quotes,
-                prior_closes=prior_closes,
-                reason_key="secondaryReason",
-                last_col=last_col,
-            )
+        table, _pcts = _quote_table(
+            selected,
+            asof=asof,
+            quote_date=quote_date,
+            show_quotes=show_quotes,
+            quotes=quotes,
+            prior_closes=prior_closes,
+            reason_key="secondaryReason",
+            last_col=last_col,
         )
+        lines.extend(table)
         lines.append("")
         # 二次精选自己也要「一键导入」：生产榜的代码块与二次精选取舍口径不同
         # （②B 尤其如此），只给生产榜的块会让人手动删改。紧贴入选表出一块。
@@ -720,7 +723,13 @@ def _rankings_section(
     benchmark_name: str | None = None,
     benchmark_asof_close: float | None = None,
     last_col: str = "收盘",
+    secondary: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[str]:
+    """Render boards ②–③.
+
+    ``secondary`` carries the 二次精选 already computed for the 同花顺 txt, keyed
+    by profile (``quality`` / ``short``). Recompute only when it was not passed.
+    """
     rankings = payload.get("rankings") or {}
     boards = rankings.get("boards") or {}
     if not boards:
@@ -780,9 +789,11 @@ def _rankings_section(
             continue
 
         if slug == "quality" and items:
-            from .secondary_pick import select_secondary
+            picked = (secondary or {}).get("quality")
+            if picked is None:
+                from .secondary_pick import select_secondary
 
-            picked = select_secondary(items, profile="quality", top_k=5)
+                picked = select_secondary(items, profile="quality", top_k=5)
             lines.append(f"## {num}、{label}")
             lines.append("")
             lines.extend(_profile_compare())
@@ -806,8 +817,6 @@ def _rankings_section(
             continue
 
         if slug == "short_term":
-            from .secondary_pick import select_secondary
-
             lines.append(f"## {num}、{label}")
             lines.append("")
             pool = board.get("pool")
@@ -815,7 +824,11 @@ def _rankings_section(
                 lines.append("无候选池，未做二次精选")
                 lines.append("")
             else:
-                picked = select_secondary(list(pool), profile="short", top_k=5)
+                picked = (secondary or {}).get("short")
+                if picked is None:
+                    from .secondary_pick import select_secondary
+
+                    picked = select_secondary(list(pool), profile="short", top_k=5)
                 lines.extend(
                     _secondary_lines(
                         "②B 短线榜 · 二次精选",
@@ -832,9 +845,17 @@ def _rankings_section(
                         last_col=last_col,
                     )
                 )
+                pool_pcts = _row_returns(
+                    [it for it in pool if isinstance(it, Mapping)],
+                    asof=asof,
+                    quote_date=quote_date,
+                    show_quotes=show_quotes,
+                    quotes=quotes,
+                    prior_closes=prior_closes,
+                )
                 lines.extend(
                     _summary_line(
-                        list(pool),
+                        pool_pcts,
                         asof=asof,
                         quote_date=quote_date,
                         show_quotes=show_quotes,
@@ -1016,6 +1037,7 @@ def build_digest_text(
     benchmark_name: str | None = None,
     benchmark_asof_close: float | None = None,
     shadow_dir: Path | str | None = None,
+    secondary: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> str:
     """Render one BriefRecord as the human-readable markdown digest."""
     payload = record.payload or {}
@@ -1086,17 +1108,16 @@ def build_digest_text(
         lines.append("")
     else:
         lines.extend(_ths_import_section(picks, label="长线"))
-        lines.extend(
-            _picks_table(
-                picks,
-                asof=asof,
-                quote_date=qd,
-                show_quotes=show_quotes,
-                quotes=quotes,
-                prior_closes=prior_closes,
-                last_col=last_col,
-            )
+        table, pick_pcts = _picks_table(
+            picks,
+            asof=asof,
+            quote_date=qd,
+            show_quotes=show_quotes,
+            quotes=quotes,
+            prior_closes=prior_closes,
+            last_col=last_col,
         )
+        lines.extend(table)
         lines.append("")
         if not show_quotes:
             if sess == "midday":
@@ -1107,7 +1128,7 @@ def build_digest_text(
         else:
             lines.extend(
                 _summary_line(
-                    picks,
+                    pick_pcts,
                     asof=asof,
                     quote_date=qd,
                     show_quotes=True,
@@ -1129,6 +1150,7 @@ def build_digest_text(
             benchmark_name=benchmark_name,
             benchmark_asof_close=benchmark_asof_close,
             last_col=last_col,
+            secondary=secondary,
         )
     )
 
@@ -1137,7 +1159,9 @@ def build_digest_text(
         lines.append("## 七、命中追踪")
         lines.append("")
         try:
-            hits_text = format_hit_report(hits_repo, asof=asof).strip()
+            hits_text = format_hit_report(
+                hits_repo, asof=asof, report_date=report_day
+            ).strip()
             hits_lines = hits_text.splitlines()
             # The report renders its own H1/H2; demote so the digest keeps one H1
             # per file and 命中追踪 stays a subsection of 七.
@@ -1254,6 +1278,8 @@ def build_digest(
         recent = repo.list_recent(limit=1)
         record = recent[0] if recent else None
     render_kw: dict[str, Any] = {}
+    # 二次精选只算一次：markdown 与同花顺 txt 共用同一份结果。
+    secondary: dict[str, Any] = {}
     sess = "pre"
     if record is None and asof:
         text = _stub_text(asof)
@@ -1330,6 +1356,16 @@ def build_digest(
             "benchmark_name": benchmark_name,
             "benchmark_asof_close": benchmark_asof_close,
         }
+        if emit_ths:
+            from .secondary_pick import select_secondary
+
+            for profile in ("quality", "short"):
+                rows = _secondary_source(record, profile)
+                if rows:
+                    secondary[profile] = select_secondary(
+                        rows, profile=profile, top_k=THS_IMPORT_PER_LINE
+                    )
+            render_kw["secondary"] = secondary
         text = build_digest_text(record, hits_repo=hits_repo, **render_kw)
 
     root = Path(out_dir) if out_dir is not None else Path(DEFAULT_OUT_DIR)
@@ -1413,12 +1449,19 @@ def build_digest(
             result["latestThsShortPath"] = short_ths["latestThsPath"]
             result["thsShortCount"] = short_ths["thsCount"]
         # 二次精选同样落盘：生产榜与二次精选是两套取舍口径，各存一份才不互相覆盖。
+        # 结果取渲染时算过的那一份；没有（stub / 未渲染）才现算。
         for kind, profile, key in (
             ("_quality_sec", "quality", "QualitySec"),
             ("_short_sec", "short", "ShortSec"),
         ):
+            picked = secondary.get(profile) if record is not None else None
+            sec_codes = (
+                _ths_codes(list(picked.get("selected") or []))
+                if picked is not None
+                else _secondary_codes(record, profile)
+            )
             sec = write_ths_import(
-                _secondary_codes(record, profile),
+                sec_codes,
                 day=report_day,
                 out_dir=ths_root,
                 kind=kind,

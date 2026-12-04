@@ -796,6 +796,27 @@ def equity_curve(records: Sequence[DecisionRecord]) -> list[dict[str, Any]]:
     return out
 
 
+def overview_returns(records: Sequence[DecisionRecord]) -> dict[str, Any]:
+    """Headline return ratios for the daily digest.
+
+    Same formulas as :func:`_group_stats` (and the headline fields of
+    :func:`build_attribution`). Rank/score/date buckets and the equity curve
+    are omitted — the digest does not render them.
+    """
+    base = _group_stats(records)
+    return {
+        "count": base["count"],
+        "winRate": base["up_rate"],
+        "avgReturn": base["avg_return"],
+        "medianReturn": base["median_return"],
+        "avgAlpha": base["avg_alpha"],
+        "beatBenchmarkRate": base["outperform_rate"],
+        "best": base["best"],
+        "worst": base["worst"],
+        "benchmarkSymbol": resolve_benchmark_symbol(),
+    }
+
+
 def build_attribution(records: Sequence[DecisionRecord]) -> dict[str, Any]:
     """Return attribution: win rate / avg return / alpha / buckets / equity curve."""
     if not records:

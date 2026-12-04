@@ -216,6 +216,30 @@ def test_report_markdown_has_all_sections(repo: SqliteHitTrackingRepository) -> 
     assert "600519" in text
 
 
+def test_report_heading_counts_every_name_while_listing_top_n(
+    repo: SqliteHitTrackingRepository,
+) -> None:
+    """The heading says how many names exist; the table only shows ``top_n``.
+
+    A name with nothing to show still counts as zero, not as a missing section.
+    """
+    for i in range(12):
+        _rec(repo, f"{600000 + i:06d}", "2026-09-01")
+    text = format_hit_report(repo, asof="2026-09-02", top_n=10)
+    assert "盘前累计命中（12 只）" in text
+    assert "盘后累计命中（0 只）" in text
+    assert "盘前周期内命中（12 只）" in text
+    assert text.count("| 600") == 20  # 10 cumulative rows + 10 in-cycle rows
+
+
+def test_report_date_changes_the_title_only(repo: SqliteHitTrackingRepository) -> None:
+    """``report_date`` is the digest's report day; the count still uses ``asof``."""
+    _rec(repo, "600519", "2026-09-01")
+    text = format_hit_report(repo, asof="2026-09-02", report_date="2026-09-03")
+    assert "命中追踪（2026-09-03" in text
+    assert "命中追踪（2026-09-02" not in text
+
+
 def test_details_filters(repo: SqliteHitTrackingRepository) -> None:
     _rec(repo, "600519", "2026-09-01", category="②A_质量榜")
     _rec(repo, "600519", "2026-09-10", category="②B_短线榜")

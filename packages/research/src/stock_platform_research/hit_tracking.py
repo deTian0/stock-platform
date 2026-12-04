@@ -242,8 +242,22 @@ class HitTrackingRepository(Protocol):
     ) -> dict[str, Any] | None: ...
 
     def summary(
-        self, *, session_type: str | None = None, limit: int | None = None
-    ) -> list[dict[str, Any]]: ...
+        self,
+        *,
+        session_type: str | None = None,
+        limit: int | None = None,
+        min_cumulative: int | None = None,
+        with_total: bool = False,
+    ) -> list[dict[str, Any]] | tuple[list[dict[str, Any]], int]: ...
+
+    def active_cycles(
+        self,
+        *,
+        session_type: str = ...,
+        asof: str | None = None,
+        limit: int | None = None,
+        with_total: bool = False,
+    ) -> list[dict[str, Any]] | tuple[list[dict[str, Any]], int]: ...
 
     def details(
         self,
@@ -561,40 +575,81 @@ class SqliteHitTrackingRepository:
             if self._path != ":memory:":
                 conn.close()
 
+    def _filtered(
+        self,
+        sql: str,
+        params: list[Any],
+        *,
+        limit: int | None,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Run ``sql`` and return ``(rows, total)``.
+
+        ``limit`` caps the rows but never the total, so a heading can still say
+        how many names exist when only the first few are shown. The window
+        count shares the statement, including when it returns no row.
+        """
+        if limit is not None and int(limit) > 0:
+            bounded = (
+                "SELECT _rows.*, _count._total FROM (" + sql + ") AS _rows "
+                "LEFT JOIN (SELECT COUNT(*) AS _total FROM (" + sql + ")) AS _count "
+                "LIMIT ?"
+            )
+            bound_params = [*params, *params, int(limit)]
+        else:
+            bounded = sql
+            bound_params = params
+        conn = self._connect()
+        try:
+            fetched = conn.execute(bounded, bound_params).fetchall()
+        finally:
+            if self._path != ":memory:":
+                conn.close()
+        rows = [dict(r) for r in fetched]
+        if limit is not None and int(limit) > 0:
+            total = int(rows[0]["_total"]) if rows else 0
+            for row in rows:
+                row.pop("_total", None)
+            return rows, total
+        return rows, len(rows)
+
     def summary(
-        self, *, session_type: str | None = None, limit: int | None = None
-    ) -> list[dict[str, Any]]:
+        self,
+        *,
+        session_type: str | None = None,
+        limit: int | None = None,
+        min_cumulative: int | None = None,
+        with_total: bool = False,
+    ) -> list[dict[str, Any]] | tuple[list[dict[str, Any]], int]:
         sql = "SELECT * FROM hit_summary"
+        clauses: list[str] = []
         params: list[Any] = []
         if session_type:
-            sql += " WHERE session_type=?"
+            clauses.append("session_type=?")
             params.append(session_type)
+        if min_cumulative is not None:
+            clauses.append("cumulative_hits>=?")
+            params.append(int(min_cumulative))
+        if clauses:
+            sql += " WHERE " + " AND ".join(clauses)
         sql += " ORDER BY session_type, cumulative_hits DESC, code"
-        if limit is not None and int(limit) > 0:
-            sql += " LIMIT ?"
-            params.append(int(limit))
-        conn = self._connect()
-        try:
-            return [dict(r) for r in conn.execute(sql, params).fetchall()]
-        finally:
-            if self._path != ":memory:":
-                conn.close()
+        rows, total = self._filtered(sql, params, limit=limit)
+        return (rows, total) if with_total else rows
 
     def active_cycles(
-        self, *, session_type: str = PRE_MARKET, asof: str | None = None
-    ) -> list[dict[str, Any]]:
+        self,
+        *,
+        session_type: str = PRE_MARKET,
+        asof: str | None = None,
+        limit: int | None = None,
+        with_total: bool = False,
+    ) -> list[dict[str, Any]] | tuple[list[dict[str, Any]], int]:
         day = _parse_date(asof or date.today().isoformat()).isoformat()
-        conn = self._connect()
-        try:
-            rows = conn.execute(
-                "SELECT * FROM hit_summary WHERE session_type=? AND active_cycle_end >= ? "
-                "ORDER BY active_cycle_hits DESC, cumulative_hits DESC, code",
-                (session_type, day),
-            ).fetchall()
-            return [dict(r) for r in rows]
-        finally:
-            if self._path != ":memory:":
-                conn.close()
+        sql = (
+            "SELECT * FROM hit_summary WHERE session_type=? AND active_cycle_end >= ? "
+            "ORDER BY active_cycle_hits DESC, cumulative_hits DESC, code"
+        )
+        rows, total = self._filtered(sql, [session_type, day], limit=limit)
+        return (rows, total) if with_total else rows
 
     def details(
         self,
@@ -790,19 +845,40 @@ def format_hit_report(
     asof: str | None = None,
     top_n: int = 10,
     name_map: Mapping[str, str] | None = None,
+    report_date: str | None = None,
 ) -> str:
     """Render the three cumulative views as markdown (never blank).
 
     ``name_map`` 覆盖本地 ``symbol_master``；名称一律经
     :func:`symbol_master.display_name` 解析 —— 未收录时给占位符，
     **不会**再把代码当名称回显（2026-10-14 修复）。
+
+    ``asof`` 是命中统计截止日；``report_date`` 只改标题里的日期（简报用报告日，
+    而统计仍按选股基准日），缺省时标题与统计同一天。
     """
     day = _parse_date(asof or date.today().isoformat()).isoformat()
+    title_day = _parse_date(report_date).isoformat() if report_date else day
     names = name_map if name_map is not None else _master_name_map()
-    lines = [f"# 命中追踪（{day} · SIMULATE · 非投资建议）", ""]
+    lines = [f"# 命中追踪（{title_day} · SIMULATE · 非投资建议）", ""]
+    n = max(int(top_n), 0)
     for st, label in ((PRE_MARKET, "盘前"), (POST_MARKET, "盘后")):
-        rows = [r for r in repo.summary(session_type=st) if int(r.get("cumulative_hits") or 0)]
-        lines.append(f"## {label}累计命中（{len(rows)} 只）")
+        summary = getattr(repo, "summary", None)
+        if summary is not None and n:
+            try:
+                rows, total = summary(
+                    session_type=st, limit=n, min_cumulative=1, with_total=True
+                )
+            except TypeError:
+                rows = [
+                    r
+                    for r in summary(session_type=st)
+                    if int(r.get("cumulative_hits") or 0)
+                ]
+                total = len(rows)
+                rows = rows[:n]
+        else:
+            rows, total = [], 0
+        lines.append(f"## {label}累计命中（{total} 只）")
         lines.append("")
         if not rows:
             lines.append("_无（fail-closed：不生成占位条目）_")
@@ -810,7 +886,7 @@ def format_hit_report(
             continue
         lines.append("| 代码 | 名称 | 累计命中 | 周期数 | 当前周期内 | 周期截止 | 最近命中 |")
         lines.append("|---|---|---|---|---|---|---|")
-        for r in rows[: int(top_n)]:
+        for r in rows:
             lines.append(
                 "| {c} | {n} | {cum} | {cy} | {ch} | {ce} | {last} |".format(
                     c=r.get("code"),
@@ -823,15 +899,26 @@ def format_hit_report(
                 )
             )
         lines.append("")
-    active = repo.active_cycles(session_type=PRE_MARKET, asof=day)
-    lines.append(f"## 盘前周期内命中（{len(active)} 只）")
+    cycles = getattr(repo, "active_cycles", None)
+    if cycles is not None and n:
+        try:
+            active, active_total = cycles(
+                session_type=PRE_MARKET, asof=day, limit=n, with_total=True
+            )
+        except TypeError:
+            active = cycles(session_type=PRE_MARKET, asof=day)
+            active_total = len(active)
+            active = active[:n]
+    else:
+        active, active_total = [], 0
+    lines.append(f"## 盘前周期内命中（{active_total} 只）")
     lines.append("")
     if not active:
         lines.append("_当前无活动周期（所有周期均已结束）_")
     else:
         lines.append("| 代码 | 名称 | 周期内命中 | 累计 | 周期开始 | 周期截止 |")
         lines.append("|---|---|---|---|---|---|")
-        for r in active[: int(top_n)]:
+        for r in active:
             lines.append(
                 "| {c} | {n} | {ch} | {cum} | {cs} | {ce} |".format(
                     c=r.get("code"),
