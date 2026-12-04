@@ -1,21 +1,21 @@
 # 现行快照
 
 > 日期：2026-12-04  
-> 版本：**`v4.16.0` 本地已收口（M48 done，待人工打 tag）**（策略档位 tracks：baseline / attack / defense，ADR [`0100`](architecture/0100-strategy-tracks.md)；运维 [`ops/strategy-tracks.md`](ops/strategy-tracks.md)）  
+> 版本：**`v4.16.1` 本地已收口（M49 done，待人工打 tag）**（前向判定协议 [`plans/forward-evidence-protocol.md`](plans/forward-evidence-protocol.md) + CLI `stock-platform-forward-review`；其上为 `v4.16.0` tracks ADR [`0100`](architecture/0100-strategy-tracks.md)）  
 > 分支：**仅 `main`**  
-> 工作区：F1/T3/A1/R5-P 已落；影子终榜 ADR [`0093`](architecture/0093-multi-strategy-shadow-board.md)；lvrev `trail_tp` ADR [`0094`](architecture/0094-lvrev-trail-tp-exit.md) **Accepted（opt-in，默认关）**；补充行情库 ADR [`0095`](architecture/0095-aux-market-store.md)；午间会话 ADR [`0096`](architecture/0096-midday-digest-session.md)；**持仓单一真源 + 盘后收口** ADR [`0097`](architecture/0097-holdings-single-source-and-post-close.md)；**影子说明 / 卖出费用 / 模拟盘本金** ADR [`0098`](architecture/0098-shadow-explanation-and-paper-capital.md)；**自动模拟账** ADR [`0099`](architecture/0099-paper-auto-ledger.md)；**策略档位 tracks** ADR [`0100`](architecture/0100-strategy-tracks.md)（默认 `baseline`，`attack` / `defense` 观察中）；**本仓模拟舱** [`ops/paper-cabin.md`](ops/paper-cabin.md)；**WorkBuddy 运维清单** [`ops/workbuddy-runbook.md`](ops/workbuddy-runbook.md)。`local/` 见 [`ops/local-runtime.md`](ops/local-runtime.md)。  
-> 进行中：影子前向账本、自动模拟账双臂与 tracks 三档均处于**前向观察中**；**Y2 暂停**（无 `adopt`）。同花顺真实模拟盘**已放弃**。下一阶段施工单见 [`plans/post-v4.15-milestones.md`](plans/post-v4.15-milestones.md)（M48 done → 下一刀 M49 前向判定协议）。  
+> 工作区：F1/T3/A1/R5-P 已落；影子终榜 ADR [`0093`](architecture/0093-multi-strategy-shadow-board.md)；lvrev `trail_tp` ADR [`0094`](architecture/0094-lvrev-trail-tp-exit.md) **Accepted（opt-in，默认关）**；补充行情库 ADR [`0095`](architecture/0095-aux-market-store.md)；午间会话 ADR [`0096`](architecture/0096-midday-digest-session.md)；**持仓单一真源 + 盘后收口** ADR [`0097`](architecture/0097-holdings-single-source-and-post-close.md)；**影子说明 / 卖出费用 / 模拟盘本金** ADR [`0098`](architecture/0098-shadow-explanation-and-paper-capital.md)；**自动模拟账** ADR [`0099`](architecture/0099-paper-auto-ledger.md)；**策略档位 tracks** ADR [`0100`](architecture/0100-strategy-tracks.md)（默认 `baseline`，`attack` / `defense` 观察中）；**前向判定协议 M49**；**本仓模拟舱** [`ops/paper-cabin.md`](ops/paper-cabin.md)；**WorkBuddy 运维清单** [`ops/workbuddy-runbook.md`](ops/workbuddy-runbook.md)。`local/` 见 [`ops/local-runtime.md`](ops/local-runtime.md)。  
+> 进行中：影子前向账本、自动模拟账双臂与 tracks 三档均处于**前向观察中**；**Y2 暂停**（无 `adopt`）。同花顺真实模拟盘**已放弃**。下一阶段施工单见 [`plans/post-v4.15-milestones.md`](plans/post-v4.15-milestones.md)（M48/M49 done → 下一刀 M51 数据层补齐）。  
 > 这是**现在**读仓库的入口。历史里程碑叙事留在 [`ROADMAP.md`](ROADMAP.md) 与 [`plans/trading-system-roadmap.md`](plans/trading-system-roadmap.md) 的修订记录里，不要从那些旧焦点段开工。
 
 ## 现行自检（2026-12-04）
 
-在 `v4.16.0` / `main`（M48 收口后）复跑（`.venv`，`STOCK_PLATFORM_PROVIDER_PRESET=replay`，清空 `STOCK_PLATFORM_ENGINE_MARKET_DB`）：
+在 `v4.16.1` / `main`（M49 收口后）复跑（`.venv`，`STOCK_PLATFORM_PROVIDER_PRESET=replay`，清空 `STOCK_PLATFORM_ENGINE_MARKET_DB`）：
 
 | 检查 | 结果 |
 |------|------|
-| `pytest packages apps -q` | **1677 passed, 5 skipped** |
-| `check_docs.ps1` | OK（`VERSION=4.16.0`，217 文件 / 224 篇 markdown） |
-| `check_versions.ps1` | OK（`VERSION=4.16.0`，5 包一致） |
+| `pytest packages apps -q` | **1689 passed, 5 skipped** |
+| `check_docs.ps1` | OK（`VERSION=4.16.1`） |
+| `check_versions.ps1` | OK（`VERSION=4.16.1`，5 包一致） |
 
 下面「通宵迭代纪要」里的测试表是 **2026-11-07、`v4.14.0`** 当时的记录，不要当成现行数字。
 
@@ -69,11 +69,10 @@
 
 ### 建议的下一刀
 
-1. **自动模拟账攒样本**（ADR [`0099`](architecture/0099-paper-auto-ledger.md)）：18:30 回补后推进 `local/paper_auto/`，两臂（现行出场 / `trail_tp`）够样本再决定是否签核改默认。**不要**因此改 `W_DEFAULT`、回测默认成交或回测本金。
-2. **按 WorkBuddy 运维清单照做**：[`ops/workbuddy-runbook.md`](ops/workbuddy-runbook.md)（`trail_tp=1` 观察、工作日 11:30 midday、paper 模拟买卖、aux 增量、影子 `-ShadowBoard` 日结攒样本）  
-3. **影子前向账本**攒满 `MIN_MEANINGFUL_SAMPLE` 再下结论；Y2 仍等 `adopt`  
-4. **不要**再推进同花顺真实模拟盘；模拟买卖以本仓模拟舱为准  
-5. **不要**再无新假设扫过滤/仓位贝叶斯；若再做策略实验须有新机制假说 + 事先标准；改 `trail_tp` 出厂默认须另 ADR + 全量回测
+1. **M51 数据层补齐**（施工单 [`plans/post-v4.15-milestones.md`](plans/post-v4.15-milestones.md)）：aux 增量进盘后收口、`data_quality` 接 aux、R5 回补校验命令（执行回补仍由人工）。
+2. **首次前向真实评审：2026-12-08** — `stock-platform-forward-review`；协议 [`plans/forward-evidence-protocol.md`](plans/forward-evidence-protocol.md)；阈值待你签核。
+3. **自动模拟账 / 影子账本攒样本**（ADR [`0099`](architecture/0099-paper-auto-ledger.md) / [`0093`](architecture/0093-multi-strategy-shadow-board.md)）：够 `MIN_MEANINGFUL_SAMPLE` 再用协议判定；**不要**改 `W_DEFAULT`、回测默认成交或回测本金。
+4. **按 WorkBuddy 运维清单照做**：[`ops/workbuddy-runbook.md`](ops/workbuddy-runbook.md)。Y2 仍等 `adopt`；不要再推进同花顺真实模拟盘；不要无新假设扫过滤/仓位贝叶斯。
 
 ## 文档放哪
 
@@ -106,7 +105,7 @@
 证据（2026-11-05）：walk-forward 回测 2021-01-04~2026-11-05 影子 夏普 0.198 / 总收益 10.37% / 回撤 -27.83%，lvrev 0.559 / 47.24% / -18.91%；Y1 `--include-shadow` 3×1y 判 **不采纳**（1/3 窗通过，w1/w2 夏普不达标）。**仍是影子**；缺：前向账本真实天数、S2 历史题材 DI；不降门槛、不伪造证据。
 
 **ADR 0094 已签核 Accepted（opt-in，出厂默认关）**：开关 `STOCK_PLATFORM_LVREV_TRAIL_TP=1` 或 `run_portfolio_backtest(trail_tp=True)`，回滚去掉该环境变量；生产默认未改。运维步骤见 [`ops/lvrev-trail-tp.md`](ops/lvrev-trail-tp.md)。
-**下一刀**（v4.16.0 / M48 之后）：按 [`plans/post-v4.15-milestones.md`](plans/post-v4.15-milestones.md) 推进 **M49（前向判定协议）** → M51（数据层补齐）→ M50（成本/容量/成交真实性体检）→ M52（运维去单点）→ M53(A)（仲裁偏置只读复现）；日常运维以 [`ops/workbuddy-runbook.md`](ops/workbuddy-runbook.md) 为准。影子前向账本、自动模拟账双臂与 tracks 三档均处于观察中；Y2 仍等 `adopt`；全量 R5 仍等生产侧 ETF 回补；midday 见 [`ops/midday-digest.md`](ops/midday-digest.md)。  
+**下一刀**（v4.16.1 / M49 之后）：按 [`plans/post-v4.15-milestones.md`](plans/post-v4.15-milestones.md) 推进 **M51（数据层补齐）** → M50（成本/容量/成交真实性体检）→ M52（运维去单点）→ M53(A)（仲裁偏置只读复现）。**首次前向真实评审日：2026-12-08**（协议 [`plans/forward-evidence-protocol.md`](plans/forward-evidence-protocol.md)；命令 `stock-platform-forward-review`；阈值待人工签核）。日常运维以 [`ops/workbuddy-runbook.md`](ops/workbuddy-runbook.md) 为准。影子前向账本、自动模拟账双臂与 tracks 三档均处于观察中；Y2 仍等 `adopt`；全量 R5 仍等生产侧 ETF 回补；midday 见 [`ops/midday-digest.md`](ops/midday-digest.md)。  
 **补充行情库**（ADR [`0095`](architecture/0095-aux-market-store.md)）：5 指数日线已入 `local/aux_market/`（2020-01-02~2026-11-05），离线回测超额可算；日循环 settle 仍不读、需定期跑 `stock-platform-aux-market` 增量（[`ops/aux-market.md`](ops/aux-market.md)）；data_quality 读 OHLC 未接。  
 **Set B 贝叶斯先验仓位**（[`plans/multi-strategy-final-board.md`](plans/multi-strategy-final-board.md) §11.9–§11.10）：离线对照判 **不通过**（总收益/夏普低于 D、回撤深于 D 超 2pp），实验开关默认关，出厂不变。  
 **S3 alpha/beta 拆解**（[`plans/shadow-s3-decomposition.md`](plans/shadow-s3-decomposition.md) §8）：判**未证明选股 alpha**（段 A α 年化 −19.06%，全区间 NW t −1.04）；只读诊断，不改学校 / 仲裁 / 默认值。  

@@ -1,10 +1,12 @@
 # 计划与路线图文档
 
-> **现行快照**：[`../STATUS.md`](../STATUS.md)（`v4.15.0`）。本目录只放**仍有效**的计划。已落地的 v4.2–v4.4 交接在 [`../archive/`](../archive/README.md)。  
+> **现行快照**：[`../STATUS.md`](../STATUS.md)（`v4.16.1`）。本目录只放**仍有效**的计划。已落地的 v4.2–v4.4 交接在 [`../archive/`](../archive/README.md)。  
 > **SSOT**：`docs/`。原 `.cursor/plans/*.md` 仅保留指向此处的短链索引。
 
 | 文档 | 说明 | 状态（摘要） |
 |------|------|----------------|
+| [post-v4.15-milestones.md](post-v4.15-milestones.md) | v4.15 之后 M48–M53 施工单与红线 | M48 done → M49 done（本轮）→ 下一刀 M51 |
+| [forward-evidence-protocol.md](forward-evidence-protocol.md) | 前向判定协议：四条账本事前阈值 + 只读评审 CLI | **Active**（阈值待签核；首次评审 2026-12-08） |
 | [workspace-projects-capability-inventory.md](workspace-projects-capability-inventory.md) | 工作区八仓能力盘点（合并输入，不实施） | 盘点日 2026-09-15 |
 | [capability-domain-merge-roadmap.md](capability-domain-merge-roadmap.md) | 按能力域合并路线图（非整仓） | Now/Next/Later 余量已 done；M-E4 实盘仍门禁 |
 | [usable-recommend-review-milestones.md](usable-recommend-review-milestones.md) | 真实可用「选股推荐 + 复盘」U1–U8 | done |

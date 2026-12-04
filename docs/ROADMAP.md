@@ -1174,6 +1174,19 @@
 
 ---
 
+## M49 — 前向判定协议（只写标准，不写结论）→ `v4.16.1`
+
+**目标**：样本积累前把四条前向账本的判定标准写死；提供只读评审命令；不改账本写入与出厂默认。
+
+验收：
+
+- [x] [`plans/forward-evidence-protocol.md`](plans/forward-evidence-protocol.md) 覆盖影子 A/B、自动模拟账两臂、tracks 三档、手工舱（仅参考）；阈值引用 Y1 / `MIN_MEANINGFUL_SAMPLE`
+- [x] CLI `stock-platform-forward-review` + `forward_review.py`；空 `local/` → 全部 `insufficient` / `reference_only`
+- [x] 单测：样本不足、阈值边界、基准 unavailable 不填 0；`docs/README` / `STATUS` / `cli-catalog` 登记；首次评审日 `2026-12-08`
+- [x] CHANGELOG `4.16.1`；不修改任何账本写入逻辑与默认值
+
+---
+
 ## 进度维护
 
 每完成一个小/大里程碑：

@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [4.16.1] - 2026-12-04
+
+### Added
+
+- **前向判定协议（M49）**：新增 [`docs/plans/forward-evidence-protocol.md`](docs/plans/forward-evidence-protocol.md)，事前登记四条前向账本（影子 A/B、自动模拟账两臂、tracks 三档、手工模拟舱仅参考）的起算日、样本门槛、费用/本金口径、绝对与 Y1 相对阈值；**只写标准，不写结论**。
+- **只读评审命令** `stock-platform-forward-review`（`forward_review.py`）：读取各账本，输出表格 / JSON；样本 < `MIN_MEANINGFUL_SAMPLE` 恒为 `insufficient`；基准不可用时超额标 unavailable（不填 0）；不改任何账本写入与出厂默认。首次真实评审日 **2026-12-08**。
+
 ## [4.16.0] - 2026-12-04
 
 ### Added

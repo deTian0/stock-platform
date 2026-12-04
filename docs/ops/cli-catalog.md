@@ -22,6 +22,7 @@
 | `stock-platform-ops-ledger` | 调度执行台账 | 是 |
 | `stock-platform-attribution` | 收益归因 | 是 |
 | `stock-platform-strategy-adoption` | 采纳闸门 | 是 |
+| `stock-platform-forward-review` | 前向判定协议只读评审（M49；样本不足不做结论；不写账本） | 是 |
 | `stock-platform-backtest` / `picks-backtest` / `strategy-ab` | 回测族 | 是 |
 | `stock-platform-factor-ic` / `strategy-sensitivity` / `strategy-neutralization` | 因子/敏感度/中性化 | 是 |
 | `stock-platform-refresh` / `score` / `rankings` / `hits` / `symbol-master` / `market-universe` / `position-review` | 供数与研究辅助 | 是 |

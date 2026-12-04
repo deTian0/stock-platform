@@ -9,9 +9,10 @@
 | 目录 / 文件 | 用途 |
 |-------------|------|
 | [`STATUS.md`](STATUS.md) | **现行快照**（版本、未完成项、下一刀、文档放哪） |
-| [`ROADMAP.md`](ROADMAP.md) | 历史里程碑总表（M0–M48 / Phase A–E，已 done） |
+| [`ROADMAP.md`](ROADMAP.md) | 历史里程碑总表（M0–M49 / Phase A–E；M0–M49 已 done） |
 | [`plans/`](plans/) | 仍有效的计划：自有九域路线图、U 线、MR 线、选型与边界 |
 | [`plans/post-v4.15-milestones.md`](plans/post-v4.15-milestones.md) | v4.15 之后里程碑施工单（M48–M53）与红线规范 |
+| [`plans/forward-evidence-protocol.md`](plans/forward-evidence-protocol.md) | 前向判定协议（M49）：四条账本事前阈值 + `stock-platform-forward-review` |
 | [`plans/trading-system-roadmap.md`](plans/trading-system-roadmap.md) | 自有主线（G/B/S/X/L/C/R/T/Y 九域）；开放项以 `STATUS.md` 为准 |
 | [`plans/dual-line-responsibility.md`](plans/dual-line-responsibility.md) | 双线职责边界（引擎线 ↔ 平台线，`C1`） |
 | [`archive/`](archive/README.md) | 已落地的历史交接；文中「下一块砖」作废 |

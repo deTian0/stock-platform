@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "stock-platform-research"
-version = "4.16.0"
+version = "4.16.1"
 description = "Selection / backtest research kernels for stock-platform (lvrev, PIT)."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -50,6 +50,7 @@ stock-platform-paper-auto = "stock_platform_research.paper_auto_cli:main"
 stock-platform-lvrev-enhancement = "stock_platform_research.lvrev_enhancement_cli:main"
 stock-platform-lvrev-filter = "stock_platform_research.lvrev_filter_cli:main"
 stock-platform-aux-market = "stock_platform_research.aux_market_cli:main"
+stock-platform-forward-review = "stock_platform_research.forward_review_cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
