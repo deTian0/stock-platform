@@ -1,0 +1,13 @@
+{
+  "id": "lvrev-defense-v1",
+  "version": "1",
+  "track": "defense",
+  "top_n": 1,
+  "reversal_q": 0.50,
+  "value_factor": false,
+  "weights": {"vol": 0.4, "rev": 0.3, "value": 0.0, "q": 0.0, "g": 0.0, "mom": 0.3, "max": 0.0, "illiq": 0.0},
+  "gates": {"min_pick_score": 0.80},
+  "exit": {},
+  "universe_ref": "fixtures/universe_cn_sample.json",
+  "description": "防守档（ADR 0100）：低波 40% / 反转 30% / 动量 30% + 出厂退出；动量列缺失时动量因子退化为 0.5，须先补 momentum。"
+}

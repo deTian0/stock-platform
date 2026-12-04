@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from typing import Mapping
+
 from .gates import apply_entry_gates, apply_risk_gates
 from .lvrev import score_lvrev
 
@@ -33,15 +35,21 @@ def score_cross_section(
     reversal_q: float = 0.30,
     apply_gates: bool = True,
     top_n: int | None = None,
+    weights: Mapping[str, float] | None = None,
 ) -> pd.DataFrame:
     """Score a single-day cross-section; optionally filter by entry gates.
 
     Input must already be point-in-time as-of the brief date (caller responsibility).
+
+    ``weights`` (ADR 0100) selects a 档位's factor weighting. ``None`` ⇒ factory
+    ``W_DEFAULT``, i.e. every pre-0100 caller is bit-identical. Both scoring
+    passes (before / after the risk gates) use the same weighting — a track must
+    not be re-ranked halfway through.
     """
-    scored = score_lvrev(df, value_factor=value_factor)
+    scored = score_lvrev(df, value_factor=value_factor, weights=weights)
     if "trend_up" in scored.columns or "rs20" in scored.columns:
         scored = apply_risk_gates(scored)
-        scored = score_lvrev(scored, value_factor=value_factor)
+        scored = score_lvrev(scored, value_factor=value_factor, weights=weights)
     if apply_gates:
         mask = apply_entry_gates(scored, reversal_q=reversal_q)
         scored = scored.loc[mask]

@@ -30,6 +30,7 @@ from .picks_backtest import (
     run_picks_backtest,
 )
 from .refresh import REFRESH_DATASETS, RefreshReport, default_refresh_dir, run_refresh
+from .strategy_tracks import DEFAULT_TRACK, get_track
 from .universe import UNIVERSE_SOURCES, default_universe_fixture_path
 
 
@@ -162,6 +163,7 @@ def run_daily_pipeline(
     holdings: list[dict[str, Any]] | None = None,
     name_map: Mapping[str, str] | None = None,
     industry_map: Mapping[str, str] | None = None,
+    track: str | None = None,
     top_n: int = 10,
     lookback_days: int = 120,
     skip_refresh: bool = False,
@@ -235,6 +237,11 @@ def run_daily_pipeline(
     else:
         asof_d = asof
         asof_s = asof.isoformat()
+
+    # ADR 0100: 档位只改「权重」这条输入；退出规则不进简报（③B 由持仓审阅各自取）。
+    # 出厂档显式传 ``None`` ⇒ 与 0100 之前逐位一致。
+    track_spec = get_track(track)
+    track_weights = None if track_spec.id == DEFAULT_TRACK else track_spec.weights_dict()
 
     root = Path(out_dir) if out_dir else default_refresh_dir()
     briefs_root = root / "briefs"
@@ -316,7 +323,11 @@ def run_daily_pipeline(
             universe_tier=universe_tier,
             holdings=holdings,
             name_map=name_map,
+            weights=track_weights,
         )
+        brief["track"] = track_spec.id
+        brief["trackLabel"] = track_spec.label
+        brief["trackExit"] = dict(track_spec.exit) or {"factory": True}
         sess = str(session or "pre").strip().lower()
         brief["session"] = sess if sess in {"pre", "post", "midday"} else "pre"
         if run_date:

@@ -1,0 +1,13 @@
+{
+  "id": "lvrev-attack-v1",
+  "version": "1",
+  "track": "attack",
+  "top_n": 1,
+  "reversal_q": 0.50,
+  "value_factor": false,
+  "weights": {"vol": 0.5, "rev": 0.5, "value": 0.0, "q": 0.0, "g": 0.0},
+  "gates": {"min_pick_score": 0.80},
+  "exit": {"trail_tp": true},
+  "universe_ref": "fixtures/universe_cn_sample.json",
+  "description": "进攻档（ADR 0100）：出厂低波/反转权重 + trail_tp 移动止盈（峰值 ≥ +8% 后回吐 ≥5% 离场，不受最短持有约束）。"
+}

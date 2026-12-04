@@ -4,8 +4,14 @@
 
 ## [Unreleased]
 
+## [4.16.0] - 2026-12-04
+
 ### Added
 
+- **策略档位 tracks（ADR [`0100`](docs/architecture/0100-strategy-tracks.md)）**：新增 `stock_platform_research.strategy_tracks` 作为三档唯一真源（`baseline` 出厂默认、`attack` 出厂权重 + `trail_tp`、`defense` `W_S2` 动量 0.3 + 出厂退出）；提供 `resolve_track_id`（未知档名显式抛 `ValueError`，不静默回落）、`get_track`、`list_tracks`、`ensure_momentum`（非破坏性补 10 日动量列）、`run_track`。
+- **档位配置文件与 `StrategyConfig` 扩展**：新增 `strategy_configs/lvrev-attack-v1.json`、`strategy_configs/lvrev-defense-v1.json`；`StrategyConfig` 支持可选 `exit`、`track` 字段与每次返回独立副本的 `exit_policy` 属性；单测锁定 JSON 配置与注册表一致。
+- **日流水线与特征接入**：`panel._compute_features` 增加 `momentum` 列（基线权重为 0 时不影响合成分）；`batch.score_cross_section`、`brief.build_premarket_brief` 透传可选 `weights`；`daily_pipeline.run_daily_pipeline` 与 `daily_cli --track` 支持显式选档（不传即 `baseline`，输出与改动前一致）。
+- **档位运维说明**：新增 [`docs/ops/strategy-tracks.md`](docs/ops/strategy-tracks.md)；补齐 `test_strategy_tracks.py` 单测、配置一致性测试与默认路径回归测试。
 - **自动模拟账（ADR [`0099`](docs/architecture/0099-paper-auto-ledger.md)）**：`stock-platform-paper-auto` 只买生产榜 ②A，经 `rules.evaluate_exit` 卖出（与 ③B 同一函数），费用走 `CostModel`，下一交易日收盘成交，落 `local/paper_auto/`。同时记两臂：现行出场与 `trail_tp`（只观察，不改出厂默认）。挂在 18:30 回补成功之后，失败不影响回补。不写 `local/holdings.json` 与 `local/paper_cabin/`。
 
 ### Changed

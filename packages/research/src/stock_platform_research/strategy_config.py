@@ -10,12 +10,17 @@ expressible in a config (not only a factor-weight change). ``min_pick_score`` is
 the first gate; any other numeric gate can ride in the same mapping. An arm that
 names no gate inherits :data:`DEFAULT_MIN_PICK_SCORE`, so an A/B that only moves
 weights is still compared against the packaged default floor.
+
+``ADR 0100`` adds ``exit`` (``ExitPolicy`` knobs) and ``track`` (which registered
+:mod:`strategy_tracks` 档位 the config realises), so **退出规则变更** is versioned
+like weights and gates instead of hiding behind a module-level default. Both
+default to empty ⇒ an older config reproduces bit-for-bit.
 """
 
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -23,6 +28,7 @@ import pandas as pd
 
 from .lvrev import W_DEFAULT
 from .pit import run_pit_long_only
+from .rules import ExitPolicy
 
 # The screener's score floor (``B1`` / ``S1``). A config that names no gate
 # inherits this, so a weights-only A/B arm is still compared on a common floor.
@@ -64,6 +70,37 @@ def _parse_gates(data: Mapping[str, Any]) -> dict[str, float]:
     return out
 
 
+#: ``ExitPolicy`` 字段 → 期望类型，按声明顺序从 dataclass 推出（ADR 0100）。
+_EXIT_FIELD_TYPES: dict[str, str] = {f.name: str(f.type) for f in fields(ExitPolicy)}
+
+
+def _parse_exit(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Collect ``ExitPolicy`` knobs from an ``exit`` mapping.
+
+    认不出的键直接丢弃（而非报错），缺失的键落回 ``ExitPolicy`` 默认值 ——
+    与 ``gates`` 同一条「宁缺勿错」原则：写错一个字段不该让整档变严或变松。
+    """
+    raw = data.get("exit")
+    if not isinstance(raw, Mapping):
+        return {}
+    out: dict[str, Any] = {}
+    for key, value in raw.items():
+        name = str(key)
+        want = _EXIT_FIELD_TYPES.get(name)
+        if want is None or value is None:
+            continue
+        try:
+            if want == "bool":
+                out[name] = bool(value)
+            elif want == "int":
+                out[name] = int(value)
+            else:
+                out[name] = float(value)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 @dataclass
 class StrategyConfig:
     """Versioned research strategy knobs (weights / gates / universe ref)."""
@@ -76,6 +113,12 @@ class StrategyConfig:
     weights: dict[str, float] = field(default_factory=lambda: dict(W_DEFAULT))
     # ``S1``: entry-gate knobs (e.g. ``min_pick_score``). Empty = inherit defaults.
     gates: dict[str, float] = field(default_factory=dict)
+    # ``ADR 0100``: exit-rule knobs (``trail_tp`` / ``tiered_stop`` / ``min_hold`` …).
+    # Empty = factory ``ExitPolicy()`` ⇒ a weights-only config stays bit-identical.
+    exit: dict[str, Any] = field(default_factory=dict)
+    # ``ADR 0100``: which registered track this config realises (``baseline`` /
+    # ``attack`` / ``defense``). Informational — never applied implicitly.
+    track: str | None = None
     universe_ref: str | None = None
     description: str = ""
 
@@ -93,6 +136,15 @@ class StrategyConfig:
         raw = self.gates.get(name, default)
         return None if raw is None else float(raw)
 
+    @property
+    def exit_policy(self) -> ExitPolicy:
+        """This config's exit rules — a **fresh** ``ExitPolicy`` per access.
+
+        Empty ``exit`` ⇒ factory defaults, so a config that never mentions exits
+        behaves exactly as before ADR 0100.
+        """
+        return ExitPolicy(**dict(self.exit))
+
     @classmethod
     def from_mapping(cls, data: Mapping[str, Any]) -> StrategyConfig:
         weights = data.get("weights")
@@ -106,6 +158,12 @@ class StrategyConfig:
             value_factor=bool(data.get("value_factor") or data.get("valueFactor") or False),
             weights={str(k): float(v) for k, v in dict(weights).items()},
             gates=_parse_gates(data),
+            exit=_parse_exit(data),
+            track=(
+                (str(data.get("track")).strip() or None)
+                if data.get("track") is not None
+                else None
+            ),
             universe_ref=(
                 str(data["universe_ref"])
                 if data.get("universe_ref") is not None

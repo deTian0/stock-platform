@@ -122,6 +122,12 @@ def _compute_features(hist: pd.DataFrame, asof: date) -> pd.DataFrame:
             rev_chg = float(close.iloc[-1] / close.iloc[-21] - 1.0)
         else:
             rev_chg = float("nan")
+        # ADR 0100: 10 日收益 = 防守档的动量因子输入（``score_lvrev`` 读 ``momentum``）。
+        # 权重为 0 时它不进合成分，老配置逐位不变。
+        if len(close) >= 11:
+            momentum = float(close.iloc[-1] / close.iloc[-11] - 1.0)
+        else:
+            momentum = float("nan")
         ma20 = float(close.tail(20).mean()) if len(close) >= 20 else float("nan")
         ma60 = float(close.tail(60).mean()) if len(close) >= 60 else float("nan")
         trend_up = bool(ma20 > ma60) if pd.notna(ma20) and pd.notna(ma60) else False
@@ -138,6 +144,7 @@ def _compute_features(hist: pd.DataFrame, asof: date) -> pd.DataFrame:
                 "amount": float(last["amount"]),
                 "vol20": vol20,
                 "rev_chg": rev_chg,
+                "momentum": momentum,
                 "ma20": ma20,
                 "ma60": ma60,
                 "trend_up": trend_up,

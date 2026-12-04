@@ -207,6 +207,7 @@ def build_premarket_brief(
     name_map: Mapping[str, str] | None = None,
     ranking_config: RankingConfig | None = None,
     rankings: bool = True,
+    weights: Mapping[str, float] | None = None,
 ) -> dict[str, Any]:
     """Build a deterministic TopN pre-market brief.
 
@@ -258,6 +259,7 @@ def build_premarket_brief(
         reversal_q=reversal_q,
         apply_gates=True,
         top_n=None,
+        weights=weights,
     )
     if scored.empty and soft_gates and len(panel) > 0:
         scored = score_cross_section(
@@ -266,6 +268,7 @@ def build_premarket_brief(
             reversal_q=reversal_q,
             apply_gates=False,
             top_n=None,
+            weights=weights,
         )
         gates_relaxed = not scored.empty
 
@@ -306,6 +309,9 @@ def build_premarket_brief(
         "topN": int(top_n),
         "valueFactor": bool(value_factor),
         "reversalQ": float(reversal_q),
+        "factorWeights": (
+            {str(k): float(v) for k, v in dict(weights).items()} if weights else None
+        ),
         "softGates": bool(soft_gates),
         "gatesRelaxed": bool(gates_relaxed),
         "picks": picks,

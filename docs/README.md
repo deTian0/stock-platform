@@ -9,8 +9,9 @@
 | 目录 / 文件 | 用途 |
 |-------------|------|
 | [`STATUS.md`](STATUS.md) | **现行快照**（版本、未完成项、下一刀、文档放哪） |
-| [`ROADMAP.md`](ROADMAP.md) | 历史里程碑总表（M0–M47 / Phase A–E，均已 done） |
+| [`ROADMAP.md`](ROADMAP.md) | 历史里程碑总表（M0–M48 / Phase A–E，已 done） |
 | [`plans/`](plans/) | 仍有效的计划：自有九域路线图、U 线、MR 线、选型与边界 |
+| [`plans/post-v4.15-milestones.md`](plans/post-v4.15-milestones.md) | v4.15 之后里程碑施工单（M48–M53）与红线规范 |
 | [`plans/trading-system-roadmap.md`](plans/trading-system-roadmap.md) | 自有主线（G/B/S/X/L/C/R/T/Y 九域）；开放项以 `STATUS.md` 为准 |
 | [`plans/dual-line-responsibility.md`](plans/dual-line-responsibility.md) | 双线职责边界（引擎线 ↔ 平台线，`C1`） |
 | [`archive/`](archive/README.md) | 已落地的历史交接；文中「下一块砖」作废 |
@@ -24,6 +25,7 @@
 | [`ops/shadow-board.md`](ops/shadow-board.md) | 影子终榜 `-ShadowBoard` 与前向日结 |
 | [`ops/paper-cabin.md`](ops/paper-cabin.md) | 本仓模拟舱 `stock-platform-paper` |
 | [`ops/lvrev-trail-tp.md`](ops/lvrev-trail-tp.md) | lvrev `trail_tp` 生产 opt-in |
+| [`ops/strategy-tracks.md`](ops/strategy-tracks.md) | 策略档位 tracks（baseline / attack / defense，ADR [`0100`](architecture/0100-strategy-tracks.md)） |
 | [`engineering/`](engineering/) | OpenAPI、测试分层、CI |
 | [`upstream/`](upstream/) | 上游配方只读归档（摘要副本，非运行时） |
 | [`upstream-archive.md`](upstream-archive.md) | 上游仓总清单与红线 |

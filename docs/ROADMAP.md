@@ -124,6 +124,7 @@
 | M47 | 生产 live 行情默认 | 大 | `v3.9.0` | done |
 | — | Workbench UI 日用抛光（渐进披露 + 推荐卡片） | 小 | `v3.9.1` | done |
 | — | Workbench UI 结构化扫读（步骤/键值/状态） | 小 | `v3.9.2` | done |
+| M48 | 收口在途改动（策略档位 tracks：baseline / attack / defense，ADR 0100） | 大 | `v4.16.0` | done |
 
 > **说明**：M0 完成打 `v0.1.0`；其间小步用 `v0.0.x`。  
 > M1 完成打 `v0.2.0`；M1 期间的小步在 `v0.1.x`（即 M0 大版本之后的 patch 线）。  
@@ -1157,6 +1158,19 @@
 - [x] 市场路由缺方法 501；熔断 503；上游 HTTP 502；无静默假数据
 - [x] `docs/ops/live-startup.md` + README / workbench README
 - [x] CHANGELOG `3.9.0`；`release_tag -Kind minor`
+
+---
+
+## M48 — 收口在途改动（策略档位 tracks）→ `v4.16.0`
+
+**目标**：把双档位特性（`baseline` / `attack` / `defense`，ADR [`0100`](architecture/0100-strategy-tracks.md)）审查、补测、补文档、独立拆分无关改动并干净提交；不改任何出厂默认。
+
+验收：
+
+- [x] 审查在途改动并将无关的 digest/hit_tracking 改动拆分为独立提交
+- [x] `test_strategy_tracks.py` 覆盖 `resolve_track_id`、`TrackSpec.policy()` 独立副本、`ensure_momentum` 非破坏性、`run_track`、JSON 配置一致性及默认路径回归测试
+- [x] ADR [`0100`](architecture/0100-strategy-tracks.md) + 运维说明 [`ops/strategy-tracks.md`](ops/strategy-tracks.md) + `docs/README.md` / `STATUS.md` 登记
+- [x] CHANGELOG `4.16.0`；`VERSION` 与 5 包版本一致；`check_docs` / `check_versions` / 全量 pytest 全绿
 
 ---
 

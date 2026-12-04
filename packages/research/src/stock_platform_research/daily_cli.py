@@ -410,10 +410,25 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="任务运行日 YYYY-MM-DD。不传则不猜测今天，quoteDate 留空",
     )
+    p.add_argument(
+        "--track",
+        default=None,
+        help=(
+            "ADR 0100 策略档位：baseline(默认) / attack(trail_tp 移动止盈) / "
+            "defense(动量 0.3 防守)。也可用别名 trail_tp / mom30。只改打分权重，不改退出规则"
+        ),
+    )
     args = p.parse_args(argv)
 
     if args.provider == "replay" and not args.fixtures:
         p.error("--fixtures is required when --provider=replay (CI zero public net)")
+
+    from .strategy_tracks import resolve_track_id
+
+    try:
+        track_id = resolve_track_id(args.track)
+    except ValueError as exc:  # unknown track must fail loud, never fall back
+        p.error(str(exc))
 
     provider = _build_provider(args)
     market_source = _build_market_symbol_source(args)
@@ -438,6 +453,7 @@ def main(argv: list[str] | None = None) -> int:
         holdings=holdings,
         name_map=name_map,
         industry_map=industry_map,
+        track=track_id,
         out_dir=args.out,
         universe_path=args.universe,
         universe_tier=args.tier,
@@ -482,6 +498,7 @@ def main(argv: list[str] | None = None) -> int:
                 "debates": payload.get("debates") or None,
                 "shadowBoard": payload.get("shadowBoard") or None,
                 "provider": args.provider,
+                "track": track_id,
                 "refresh": payload.get("refresh") or None,
                 "error": payload.get("error"),
                 "settleAfter": settle_meta or None,
