@@ -73,6 +73,7 @@
 2. **首次前向真实评审：2026-12-08** — `stock-platform-forward-review`；协议 [`plans/forward-evidence-protocol.md`](plans/forward-evidence-protocol.md)；阈值待你签核。
 3. **自动模拟账 / 影子账本攒样本**（ADR [`0099`](architecture/0099-paper-auto-ledger.md) / [`0093`](architecture/0093-multi-strategy-shadow-board.md)）：够 `MIN_MEANINGFUL_SAMPLE` 再用协议判定；**不要**改 `W_DEFAULT`、回测默认成交或回测本金。
 4. **按 WorkBuddy 运维清单照做**：[`ops/workbuddy-runbook.md`](ops/workbuddy-runbook.md)。Y2 仍等 `adopt`；不要再推进同花顺真实模拟盘；不要无新假设扫过滤/仓位贝叶斯。
+5. **强势股 / 突破学校 S6（Closed — E0 全部不通过，2026-12-07）**：`base_breakout` / `breakout_regime` / `first_board` 三个预登记变体均未通过 E0 六项标准（详见 [`plans/momentum-breakout-school.md`](plans/momentum-breakout-school.md) §5.1），停在 E0，不调参重跑、不进 E1/E2、出厂不变。
 
 ## 文档放哪
 

@@ -30,6 +30,7 @@
 | [lvrev-entry-filter.md](lvrev-entry-filter.md) | lvrev 候选过滤 / 再入场冷静期（near_limit7 / amount50m / cooldown5），四条标准事先登记 | **三变体均不通过**；出厂不变；CLI `stock-platform-lvrev-filter` |
 | [midday-session.md](midday-session.md) | 午间休盘简报会话 `midday`（分钟现价、手动 CLI） | ADR [`0096`](../architecture/0096-midday-digest-session.md)；手动触发，不装 schtask |
 | [s2-event-theme-data.md](s2-event-theme-data.md) | S2 事件/主题数据源盘点（PIT 可回放 vs 仅当日截面）与分阶段接入 | 规划（未实现抓取） |
+| [momentum-breakout-school.md](momentum-breakout-school.md) | 强势股 / 突破学校 S6：诊断 lvrev 为何漏掉大涨股，三变体（盘整突破 / 突破+大势 / 低位首板）E0 事件研究 → E1 组合回测 → E2 影子前向，标准事先登记 | **Proposed**（2026-12-07；未实现；不改出厂） |
 
 ## 与其它文档的关系
 

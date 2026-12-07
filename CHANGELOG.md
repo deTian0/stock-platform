@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **强势股 / 突破学校实验（S6，E0 证伪收口）**：新增纯信号模块 `breakout_signals.py` 与离线研究 CLI `stock-platform-breakout-study`（`breakout_study.py`，支持 `--stage e0|e1`），补齐合成帧单测与基线回归测。在只读 `market.db`（`2021-01-04 ~ 2026-12-04`）上完成 E0 事件研究，`base_breakout` / `breakout_regime` / `first_board` 三变体均未通过预登记六项标准（详见 [`docs/plans/momentum-breakout-school.md`](docs/plans/momentum-breakout-school.md) §5.1），停在 E0，不调参重跑、不改出厂默认。
+
 ## [4.16.1] - 2026-12-04
 
 ### Added

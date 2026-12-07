@@ -51,6 +51,7 @@ stock-platform-lvrev-enhancement = "stock_platform_research.lvrev_enhancement_cl
 stock-platform-lvrev-filter = "stock_platform_research.lvrev_filter_cli:main"
 stock-platform-aux-market = "stock_platform_research.aux_market_cli:main"
 stock-platform-forward-review = "stock_platform_research.forward_review_cli:main"
+stock-platform-breakout-study = "stock_platform_research.breakout_study:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
